@@ -205,7 +205,8 @@ export default function NoteApp() {
     // Reload notes to ensure UI is updated
     await reloadNotes();
 
-    setActiveNote(noteWithTags);
+    // A save that finishes after the user opened a different note must not pull them back.
+    setActiveNote(prev => (prev && prev.id !== noteWithTags.id ? prev : noteWithTags));
   };
 
   // Save a note without opening it (used from the folder-level Anki view).

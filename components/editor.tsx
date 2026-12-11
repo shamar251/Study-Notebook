@@ -112,6 +112,10 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
   const [isScrolling, setIsScrolling] = useState(false)
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
+  // The blocks this editor last sent up to be saved, and which note it is showing. When the saved note
+  // comes back with those same blocks, re-reading it would overwrite anything typed or added meanwhile.
+  const lastSavedBlocksRef = useRef<Block[] | null>(null);
+  const loadedNoteIdRef = useRef(note.id);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchPos, setSearchPos] = useState(0);
 
@@ -151,6 +155,10 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
 
   // Optimized initial load - only run migrations if absolutely necessary
   useEffect(() => {
+    const sameNote = loadedNoteIdRef.current === note.id
+    loadedNoteIdRef.current = note.id
+    if (sameNote && lastSavedBlocksRef.current === note.blocks) return
+
     setTitle(note.title)
     setTags(note.tags || [])
 
@@ -210,6 +218,7 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
       clearTimeout(saveTimeoutRef.current);
     }
     saveTimeoutRef.current = setTimeout(async () => {
+      lastSavedBlocksRef.current = blocks;
       updateNote({
         ...note,
         title,
@@ -219,17 +228,41 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
     }, 1000);
   }, [note, title, blocks, tags, updateNote]);
 
+  // Always-current copy of what the editor holds, so a pending save can be flushed on the way out.
+  const latestRef = useRef({ note, title, blocks, tags, updateNote });
+  // Keep tracking only while the open note is the one being edited; when the note changes, the snapshot
+  // of the old note must survive until the effect below has saved it.
+  if (latestRef.current.note.id === note.id) {
+    latestRef.current = { note, title, blocks, tags, updateNote };
+  }
+
   // Auto-save when content changes
   useEffect(() => {
     debouncedSave();
 
-    // Cleanup function to clear the timeout if component unmounts
+    // Only clear the timer here; the unmount effect below flushes any unsaved edit.
     return () => {
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current);
       }
     };
   }, [title, blocks, tags, debouncedSave]);
+
+  // Leaving the editor (switching tab or note) within the 1s debounce used to drop the last edit.
+  useEffect(() => {
+    latestRef.current = { note, title: note.title, blocks: note.blocks, tags: note.tags || [], updateNote };
+    return () => {
+      const { note: n, title: t, blocks: b, tags: tg, updateNote: save } = latestRef.current;
+      const changed =
+        b !== n.blocks ||
+        t !== n.title ||
+        JSON.stringify(tg) !== JSON.stringify(n.tags || []);
+      if (changed) {
+        lastSavedBlocksRef.current = b;
+        save({ ...n, title: t, blocks: b, tags: tg });
+      }
+    };
+  }, [note.id]);
 
   // Add paste handler
   const handlePaste = useCallback(async (e: ClipboardEvent | React.ClipboardEvent<HTMLTextAreaElement | HTMLInputElement>, blockId?: string) => {
