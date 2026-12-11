@@ -4,7 +4,7 @@ Desktop note-taking app (Next.js 15 + Electron + Dexie/IndexedDB). Notes are mad
 
 ## Commands
 - `npm run dev` then, in a second terminal, `npm run electron:dev` (dev with live reload; Electron main/preload changes need an Electron restart).
-- `npm run electron:build` rebuilds `out/` and launches in production mode (needed if the window is black with `ERR_FILE_NOT_FOUND app://-/`).
+- `npm run electron:build` rebuilds `.next-build/` (the static export; it replaces `out/`) and launches in production mode (needed if the window is black with `ERR_FILE_NOT_FOUND app://-/`).
 - `npx tsc --noEmit -p tsconfig.json` and `npx tsc --noEmit -p electron/tsconfig.json` (both should be clean), `npm test` (Jest, `tests/*.test.ts`).
 - `next build` fetches Google Fonts; offline, set `NEXT_FONT_GOOGLE_MOCKED_RESPONSES` to a module mocking the Inter CSS.
 - Windows/PowerShell: delete folders with `Remove-Item -Recurse -Force`.

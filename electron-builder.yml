@@ -6,7 +6,8 @@ directories:
   buildResources: assets
 files:
   - electron/dist/**/*
-  - out/**/*
+  - .next-build/**/*
+  - "!.next-build/cache/**"
   - package.json
   - "!electron/dist/lib/**"
   - "!**/*.map"
