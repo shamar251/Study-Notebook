@@ -113,23 +113,6 @@ export const chatCacheUtils = {
   }
 };
 
-// Add this at the top of the file for Electron IPC type support
-declare global {
-  interface Window {
-    electronAPI: {
-      saveFile: (data: { content: string; filePath?: string }) => Promise<{
-        success: boolean;
-        filePath?: string;
-        message?: string;
-      }>;
-      openFile: () => Promise<{ success: boolean; content?: string; filePath?: string; message?: string }>;
-      ragQuery: (args: any) => Promise<any>;
-      gradeAnswer: (args: any) => Promise<any>;
-      log: (payload: any) => Promise<any>;
-    };
-  }
-}
-
 // Animated typing indicator component
 const TypingIndicator: React.FC = () => {
   const [dots, setDots] = useState(0);

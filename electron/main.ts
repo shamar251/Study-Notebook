@@ -1,4 +1,4 @@
-import { app as electronApp, BrowserWindow, ipcMain, dialog, Menu, MenuItemConstructorOptions } from "electron"
+import { app as electronApp, BrowserWindow, ipcMain, dialog, Menu, MenuItemConstructorOptions, net } from "electron"
 import * as path from "path"
 import * as fs from "fs"
 import { spawn, ChildProcess } from 'child_process';
@@ -572,6 +572,25 @@ ipcMain.handle('quiz-hint', async (_event, { question, options, correctAnswer, m
     return { success: true, hint: cleaned };
   } catch (e: any) {
     return { success: false, error: e?.message || String(e) };
+  }
+});
+
+// Forward AnkiConnect requests from the renderer. Doing this in the main process avoids CORS,
+// since AnkiConnect only allows browser requests from origins listed in its own config.
+ipcMain.handle('anki-invoke', async (_event, { action, params, url }: { action: string; params?: any; url?: string }) => {
+  try {
+    const res = await net.fetch(url || 'http://127.0.0.1:8765', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, version: 6, params: params ?? {} }),
+    });
+    return await res.json();
+  } catch (e: any) {
+    return {
+      result: null,
+      error: 'Could not reach Anki. Open Anki and make sure the AnkiConnect add-on (code 2055492159) is installed.',
+      unreachable: true,
+    };
   }
 });
 

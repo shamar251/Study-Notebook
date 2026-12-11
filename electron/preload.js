@@ -10,4 +10,5 @@ electron_1.contextBridge.exposeInMainWorld("electronAPI", {
     gradeAnswer: function (args) { return electron_1.ipcRenderer.invoke("quiz-grade", args); },
     hint: function (args) { return electron_1.ipcRenderer.invoke("quiz-hint", args); },
     log: function (payload) { return electron_1.ipcRenderer.invoke("log", payload); },
+    ankiInvoke: function (args) { return electron_1.ipcRenderer.invoke("anki-invoke", args); },
 });
