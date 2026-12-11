@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react"
-import { X, Save, Tag, AlertCircle, ImageIcon, Video, Code, FileText, FunctionSquare, Plus, Link as LinkIcon, MapPin, ArrowRight, HelpCircle, Clock, CheckSquare } from "lucide-react"
+import { X, Save, Tag, AlertCircle, ImageIcon, Video, Code, FileText, FunctionSquare, Plus, Link as LinkIcon, MapPin, ArrowRight, HelpCircle, Clock, CheckSquare, ChevronLeft, ChevronRight, Search, ChevronUp, ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -35,6 +35,68 @@ interface EditorProps {
 const MemoizedBlockEditor = React.memo(BlockEditor)
 const MemoizedBlockPreview = React.memo(BlockPreview)
 
+const BLOCK_BAR_ITEMS: { type: string; label: string; icon: React.ReactNode }[] = [
+  { type: "who", label: "WHO", icon: <span className="w-4 h-4 flex items-center justify-center text-xs font-medium bg-blue-100 dark:bg-blue-900 rounded">W</span> },
+  { type: "what", label: "WHAT", icon: <span className="w-4 h-4 flex items-center justify-center text-xs font-medium bg-green-100 dark:bg-green-900 rounded">?</span> },
+  { type: "how", label: "HOW", icon: <ArrowRight className="w-4 h-4 text-orange-500" /> },
+  { type: "why", label: "WHY", icon: <HelpCircle className="w-4 h-4 text-indigo-500" /> },
+  { type: "note", label: "Note", icon: <FileText className="w-4 h-4 text-purple-500" /> },
+  { type: "where", label: "Where", icon: <MapPin className="w-4 h-4 text-teal-500" /> },
+  { type: "when", label: "When", icon: <Clock className="w-4 h-4 text-pink-500" /> },
+  { type: "check", label: "Check", icon: <CheckSquare className="w-4 h-4 text-emerald-500" /> },
+  { type: "code", label: "Code", icon: <Code className="w-4 h-4 text-gray-500" /> },
+  { type: "image", label: "Image", icon: <ImageIcon className="w-4 h-4 text-amber-500" /> },
+  { type: "video", label: "Video", icon: <Video className="w-4 h-4 text-red-500" /> },
+]
+
+/** One-row block picker; arrows scroll to the types that don't fit. */
+function BlockTypeBar({ onAdd }: { onAdd: (type: any) => void }) {
+  const rowRef = useRef<HTMLDivElement>(null)
+  const [canLeft, setCanLeft] = useState(false)
+  const [canRight, setCanRight] = useState(false)
+
+  const update = useCallback(() => {
+    const el = rowRef.current
+    if (!el) return
+    setCanLeft(el.scrollLeft > 2)
+    setCanRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2)
+  }, [])
+
+  useEffect(() => {
+    update()
+    const el = rowRef.current
+    if (!el) return
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [update])
+
+  const scrollBy = (dir: 1 | -1) =>
+    rowRef.current?.scrollBy({ left: dir * Math.max(160, (rowRef.current?.clientWidth ?? 0) * 0.7), behavior: "smooth" })
+
+  return (
+    <div className="ml-2 flex items-center gap-1 border-b bg-white p-2 dark:bg-gray-900 z-10">
+      {canLeft && (
+        <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => scrollBy(-1)} aria-label="Previous block types">
+          <ChevronLeft className="w-4 h-4" />
+        </Button>
+      )}
+      <div ref={rowRef} onScroll={update} className="flex flex-1 gap-2 overflow-x-hidden whitespace-nowrap">
+        {BLOCK_BAR_ITEMS.map(item => (
+          <Button key={item.type} size="sm" variant="outline" className="shrink-0 gap-2" onClick={() => onAdd(item.type)}>
+            {item.icon} {item.label}
+          </Button>
+        ))}
+      </div>
+      {canRight && (
+        <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => scrollBy(1)} aria-label="More block types">
+          <ChevronRight className="w-4 h-4" />
+        </Button>
+      )}
+    </div>
+  )
+}
+
 export default function Editor({ note, updateNote, targetBlockId }: EditorProps) {
   const [editingTitle, setEditingTitle] = useState(false)
   const [title, setTitle] = useState(note.title)
@@ -50,7 +112,8 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
   const [isScrolling, setIsScrolling] = useState(false)
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
-  const [dirtyBlockIds, setDirtyBlockIds] = useState<Set<string>>(new Set());
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchPos, setSearchPos] = useState(0);
 
   // Connection highlighting state
   const [highlightedBlockId, setHighlightedBlockId] = useState<string | null>(null)
@@ -137,28 +200,9 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
   // Create a ref to store the timeout ID
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Wrap setBlocks to track dirty blocks
   const setBlocksAndDirty = useCallback((updater: ((prevBlocks: Block[]) => Block[]) | Block[]) => {
-    setBlocks((prevBlocks: Block[]) => {
-      const nextBlocks = typeof updater === 'function' ? (updater as (prevBlocks: Block[]) => Block[])(prevBlocks) : updater;
-      // Find changed/added blocks
-      const prevMap = new Map(prevBlocks.map((b: Block) => [b.id, b]));
-      const nextMap = new Map(nextBlocks.map((b: Block) => [b.id, b]));
-      const dirty = new Set(dirtyBlockIds);
-      for (const block of nextBlocks) {
-        const prev = prevMap.get(block.id);
-        if (!prev || JSON.stringify(prev) !== JSON.stringify(block)) {
-          dirty.add(block.id);
-        }
-      }
-      // Also add deleted blocks (if needed for deletion upsert)
-      // for (const id of prevMap.keys()) {
-      //   if (!nextMap.has(id)) dirty.add(id);
-      // }
-      setDirtyBlockIds(dirty);
-      return nextBlocks;
-    });
-  }, [dirtyBlockIds]);
+    setBlocks(updater as any)
+  }, []);
 
   // Function to save changes with debounce
   const debouncedSave = useCallback(async () => {
@@ -172,26 +216,8 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
         blocks,
         tags,
       });
-      // --- Embed and upsert to Qdrant ---
-      if (blocks.length > 0 && dirtyBlockIds.size > 0) {
-        try {
-          const dirtyBlocks = blocks.filter(b => dirtyBlockIds.has(b.id));
-          await fetch('/api/embed', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              blocks: dirtyBlocks,
-              note_id: note.id,
-              folder_id: note.folderId
-            })
-          });
-          setDirtyBlockIds(new Set()); // Clear dirty after successful upsert
-        } catch (err) {
-          console.error('Failed to embed/upsert note:', err);
-        }
-      }
     }, 1000);
-  }, [note, title, blocks, tags, updateNote, dirtyBlockIds]);
+  }, [note, title, blocks, tags, updateNote]);
 
   // Auto-save when content changes
   useEffect(() => {
@@ -515,6 +541,24 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
     }
   }, [highlightedBlockId, getDirectlyLinkedBlockIds]);
 
+  // In-note search: blocks whose text contains the query, in document order.
+  const searchMatchIds = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return new Set<string>()
+    return new Set(blocks.filter(b => b.type !== "image" && (b.content ?? "").toLowerCase().includes(q)).map(b => b.id))
+  }, [blocks, searchQuery])
+  const searchGroupIndexes = useMemo(
+    () => groupedBlocks.map(([, gb], i) => (gb.some(b => searchMatchIds.has(b.id)) ? i : -1)).filter(i => i >= 0),
+    [groupedBlocks, searchMatchIds]
+  )
+  const goToMatch = useCallback((pos: number) => {
+    if (searchGroupIndexes.length === 0) return
+    const p = (pos + searchGroupIndexes.length) % searchGroupIndexes.length
+    setSearchPos(p)
+    virtuosoRef.current?.scrollToIndex({ index: searchGroupIndexes[p], align: "center", behavior: "smooth" })
+  }, [searchGroupIndexes])
+  useEffect(() => { setSearchPos(0); if (searchGroupIndexes.length) virtuosoRef.current?.scrollToIndex({ index: searchGroupIndexes[0], align: "center" }) }, [searchQuery]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Virtuoso item renderer
   const renderGroup = useCallback((index: number) => {
     const [groupId, groupBlocks] = groupedBlocks[index];
@@ -535,7 +579,7 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
           return (
             <div
               key={`${block.id}-${block.type}-${blockIdx}`}
-              className={`block-container ${shouldStick ? "mb-0" : "mb-2"} ${extraClass}`}
+              className={`block-container ${shouldStick ? "mb-0" : "mb-2"} ${extraClass} ${searchMatchIds.has(block.id) ? "rounded-lg ring-2 ring-yellow-400" : ""}`}
               style={{ contain: 'layout style' }}
             >
               {previewMode === "edit" ? (
@@ -580,7 +624,7 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
         })}
       </div>
     );
-  }, [groupedBlocks, previewMode, blocks, blockManager, getExistingWhereBlocks, handlePaste, handleBlockDoubleClick, handleSelectExistingWhereBlock, handleDeleteBlockAndScroll, handleBlockClick, highlightedBlockId, highlightedConnectedBlockIds]);
+  }, [groupedBlocks, previewMode, blocks, blockManager, getExistingWhereBlocks, handlePaste, handleBlockDoubleClick, handleSelectExistingWhereBlock, handleDeleteBlockAndScroll, handleBlockClick, highlightedBlockId, highlightedConnectedBlockIds, searchMatchIds]);
 
   // Shared handler for adding a block after another block (with scroll)
   const handleAddBlockAfterWithScroll = useCallback((type: Block["type"], afterBlockId?: string) => {
@@ -611,11 +655,11 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={handleTitleSubmit}
-                className="text-xl font-bold"
+                className="text-xl font-medium"
               />
             </form>
           ) : (
-            <h1 className="text-xl font-bold cursor-pointer" onClick={() => setEditingTitle(true)}>
+            <h1 className="text-xl font-medium cursor-pointer" onClick={() => setEditingTitle(true)}>
               {title || "Untitled Note"}
             </h1>
           )}
@@ -662,6 +706,27 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
             </form>
           </PopoverContent>
         </Popover>
+        <div className="relative ml-auto flex items-center">
+          <Search className="pointer-events-none absolute left-2 h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+          <input
+            className={`h-8 w-56 rounded-md bg-muted/50 pl-8 text-sm outline-none placeholder:text-muted-foreground focus:bg-muted ${searchQuery.trim() ? "pr-24" : "pr-2"}`}
+            placeholder="Search note"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter") { e.preventDefault(); goToMatch(searchPos + (e.shiftKey ? -1 : 1)) }
+              if (e.key === "Escape") setSearchQuery("")
+            }}
+          />
+          {searchQuery.trim() && (
+            <div className="absolute right-1 flex items-center gap-0.5 text-xs text-muted-foreground">
+              <span className="mr-1 tabular-nums">{searchGroupIndexes.length ? `${searchPos + 1}/${searchGroupIndexes.length}` : "0"}</span>
+              <button className="rounded p-0.5 hover:bg-accent/30" title="Previous" onClick={() => goToMatch(searchPos - 1)}><ChevronUp className="h-3.5 w-3.5" /></button>
+              <button className="rounded p-0.5 hover:bg-accent/30" title="Next" onClick={() => goToMatch(searchPos + 1)}><ChevronDown className="h-3.5 w-3.5" /></button>
+              <button className="rounded p-0.5 hover:bg-accent/30" title="Clear" onClick={() => setSearchQuery("")}><X className="h-3.5 w-3.5" /></button>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="flex-1 flex flex-col overflow-hidden">
@@ -689,19 +754,7 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
         </div>
         {/* Footer: Always visible, not inside Virtuoso */}
         {previewMode === "edit" && (
-          <div className="p-2 ml-2 border-b flex flex-wrap gap-2 bg-white dark:bg-gray-900 z-10">
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("who")}> <span className="w-4 h-4 mr-2 flex items-center justify-center text-xs font-bold bg-blue-100 dark:bg-blue-900 rounded">W</span> WHO Block </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("what")}> <span className="w-4 h-4 mr-2 flex items-center justify-center text-xs font-bold bg-green-100 dark:bg-green-900 rounded">?</span> WHAT Block </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("where")}> <MapPin className="w-4 h-4 mr-2 text-teal-500" /> Where Block </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("when")}> <Clock className="w-4 h-4 mr-2 text-pink-500" /> When Block </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("how")}> <ArrowRight className="w-4 h-4 mr-2 text-orange-500" /> HOW Block </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("why")}> <HelpCircle className="w-4 h-4 mr-2 text-indigo-500" /> WHY Block </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("note")}> <FileText className="w-4 h-4 mr-2 text-purple-500" /> NOTE Block </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("image")}> <ImageIcon className="w-4 h-4 mr-2 text-amber-500" /> Image </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("video")}> <Video className="w-4 h-4 mr-2 text-red-500" /> Video </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("code")}> <Code className="w-4 h-4 mr-2 text-gray-500" /> Code </Button>
-            <Button size="sm" variant="outline" onClick={() => handleAddBlockAfter("check")}> <CheckSquare className="w-4 h-4 mr-2 text-emerald-500" /> Check Block </Button>
-          </div>
+          <BlockTypeBar onAdd={handleAddBlockAfter} />
         )}
       </div>
       {/* Render GroupDetailModal if open */}

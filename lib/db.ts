@@ -17,7 +17,6 @@ export interface Note {
     quizAttempts: number;
     quizCorrect: number;
     flashcardReviews: number;
-    studyItems?: StudyItem[];
     lastStudied?: number;
   };
 }
@@ -111,39 +110,12 @@ export interface QuizSession {
   }[];
 }
 
-export interface StudyItem {
-  id: string;
-  blockId: string;
-  noteId: string;
-  folderId: string;
-  type: "who" | "what" | "sequence";
-  nextReview?: number;
-  suspended: boolean;
-  // SRS tracking data
-  interval?: number; // Current interval in days
-  repetitions?: number; // Number of successful reviews
-  easeFactor?: number; // SM-2 ease factor (default 2.5)
-  isLearning?: boolean; // Whether in learning phase (first few reviews)
-  learningStep?: number; // Current step in learning phase (0, 1, 2...)
-}
-
-export interface ReviewSession {
-  id: string;
-  studyItemId: string;
-  blockId: string;
-  noteId: string;
-  folderId: string;
-  startTime: number;
-}
-
 export class StudyNotebookDB extends Dexie {
   notes!: Table<Note>;
   folders!: Table<Folder>;
   operations!: Table<Operation>;
   testSessions!: Table<TestSession>;
   quizSessions!: Table<QuizSession>;
-  studyItems!: Table<StudyItem>;
-  reviewSessions!: Table<ReviewSession>;
 
   constructor() {
     super('StudyNotebookDB');
@@ -192,6 +164,17 @@ export class StudyNotebookDB extends Dexie {
       studyItems: 'id, blockId, noteId, folderId, type, nextReview, suspended',
       reviewSessions: 'id, studyItemId, blockId, noteId, folderId, startTime'
     });
+
+    // Spaced repetition is now handled by Anki, so the local SRS tables are dropped.
+    this.version(8).stores({
+      notes: 'id, title, folderId, updatedAt, lastStudied, tags, order, deletedAt',
+      folders: 'id, name, parentId, description, createdAt, order, path, deletedAt',
+      operations: '++id, type, timestamp, data',
+      testSessions: 'id, noteId, folderId, startTime',
+      quizSessions: 'id, folderId, startTime',
+      studyItems: null,
+      reviewSessions: null
+    });
   }
 
   async undoLastOperation(): Promise<boolean> {
@@ -225,42 +208,6 @@ export class StudyNotebookDB extends Dexie {
 
     await this.operations.delete(lastOperation.id!);
     return true;
-  }
-
-  /**
-   * Create missing tables if they don't exist
-   */
-  async ensureTablesExist(): Promise<void> {
-    try {
-      console.log('Checking if studyItems table exists...');
-
-      // Check if studyItems table exists by trying to access it
-      try {
-        // Try to get the count to see if table exists
-        await (this as any).studyItems?.count();
-        console.log('studyItems table exists');
-      } catch (error) {
-        console.log('studyItems table does not exist, creating it...');
-        // Force table creation by reopening database
-        await this.close();
-        await this.open();
-        console.log('Database reopened, studyItems table should now exist');
-      }
-
-      // Check if reviewSessions table exists
-      try {
-        await (this as any).reviewSessions?.count();
-        console.log('reviewSessions table exists');
-      } catch (error) {
-        console.log('reviewSessions table does not exist, creating it...');
-        // Force table creation by reopening database
-        await this.close();
-        await this.open();
-        console.log('Database reopened, reviewSessions table should now exist');
-      }
-    } catch (error) {
-      console.error('Error ensuring tables exist:', error);
-    }
   }
 }
 

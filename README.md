@@ -17,7 +17,7 @@ The function names `searchQdrant` and `upsertQdrantVector` are left over from an
 
 ## Study features
 
-- Spaced-repetition flashcards scheduled with FSRS (`ts-fsrs`) and a review page.
+- **Anki sync.** Linked blocks become Anki cards: a WHO plus each linked WHAT (or a single HOW) makes a basic card, and a chain of HOWs makes one ordered-steps card. Open the **Anki** tab on a note (or choose Study → Anki on a folder) to preview the cards and sync them. Syncing is idempotent, keeps review history when you edit text, and can run automatically a few seconds after you stop typing. Anki must be open with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (code `2055492159`). Settings (root deck, one deck per note or folder, what to do with removed cards, auto-sync) are under Settings. Anki does the review scheduling.
 - Quiz and test generation with distractor generation (`lib/question-generator.ts`, `lib/distractor-generator.ts`).
 - Notes and study data are stored locally in IndexedDB through Dexie.
 
@@ -51,7 +51,7 @@ npm run test:spaced-repetition    # scheduling checks
 | `app/`, `components/`, `hooks/` | Next.js UI and the block editor |
 | `lib/ragHandler.ts`, `server.js` | RAG pipeline and the local API server |
 | `lib/brain/` | Embedding, chunking, local vector store, question generation |
-| `lib/spaced-repetition.ts` | FSRS scheduling service |
+| `lib/anki/` | Block-to-card generation, AnkiConnect client and sync |
 | `electron/` | Electron main and preload processes |
 | `scripts/` | Reindexing and verification scripts |
 

@@ -38,3 +38,5 @@ test-results/
 playwright-report/
 .python_deps_installed
 qdrant-chunk-report.json
+release/
+.next-build/
