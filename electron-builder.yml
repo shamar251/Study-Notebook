@@ -1,33 +1,32 @@
-appId: com.yourcompany.quizletnotes
-productName: Quizlet Notes
-copyright: Copyright Â© 2023 Your Company
+appId: com.study.sophia
+productName: Sophia
+copyright: Copyright © 2026
 directories:
-  output: dist
-  buildResources: public
+  output: release
+  buildResources: assets
 files:
-  - from: out
-    to: out
-  - from: electron
-    to: electron
-  - from: scripts
-    to: scripts
-  - from: dist/lib
-    to: dist/lib
-  - server.js
+  - electron/dist/**/*
+  - out/**/*
   - package.json
-mac:
-  category: public.app-category.education
-  target:
-    - dmg
-    - zip
+  - "!electron/dist/lib/**"
+  - "!**/*.map"
+asar: true
+compression: maximum
 win:
+  icon: assets/Sophia.ico
   target:
     - nsis
-    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  icon: assets/Sophia.png
+  category: public.app-category.education
+  target:
+    - target: dmg
+      arch: [arm64, x64]
 linux:
+  icon: assets/Sophia.png
+  category: Education
   target:
     - AppImage
-    - deb
-  category: Education
-asarUnpack:
-  - scripts/**

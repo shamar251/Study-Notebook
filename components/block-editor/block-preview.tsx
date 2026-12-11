@@ -31,7 +31,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
       case "where":
         return (
           <div className="flex-1 p-3 bg-teal-50 dark:bg-teal-900/20 rounded-md">
-            <h3 className="font-bold text-teal-800 dark:text-teal-300 mb-1">
+            <h3 className="font-medium text-teal-800 dark:text-teal-300 mb-1">
               {Label}
             </h3>
             <p>{block.content}</p>
@@ -40,7 +40,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
       case "how":
         return (
           <div className="flex-1 p-3 bg-orange-50 dark:bg-orange-900/20 rounded-md">
-            <h3 className="font-bold text-orange-800 dark:text-orange-300 mb-1">
+            <h3 className="font-medium text-orange-800 dark:text-orange-300 mb-1">
               {Label}
             </h3>
             {(block.content || "").includes("$") ? (
@@ -55,7 +55,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
       case "who":
         return (
           <div className="flex-1 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-md">
-            <h3 className="font-bold text-blue-800 dark:text-blue-300 mb-1">
+            <h3 className="font-medium text-blue-800 dark:text-blue-300 mb-1">
               {Label}
             </h3>
             {(block.content || "").includes("$") ? (
@@ -70,7 +70,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
       case "what":
         return (
           <div className="flex-1 p-3 bg-green-50 dark:bg-green-900/20 rounded-md">
-            <h3 className="font-bold text-green-800 dark:text-green-300 mb-1">
+            <h3 className="font-medium text-green-800 dark:text-green-300 mb-1">
               {Label}
             </h3>
             {(block.content || "").includes("$") ? (
@@ -85,7 +85,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
       case "note":
         return (
           <div className="flex-1 p-3 bg-purple-50 dark:bg-purple-900/20 rounded-md">
-            <h3 className="font-bold text-purple-800 dark:text-purple-300 mb-1">
+            <h3 className="font-medium text-purple-800 dark:text-purple-300 mb-1">
               {Label}
             </h3>
             <p className="whitespace-pre-wrap">{block.content}</p>
@@ -94,7 +94,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
       case "image":
         return (
           <div className="flex-1 p-3 bg-amber-50 dark:bg-amber-900/20 rounded-md">
-            <h3 className="font-bold text-amber-800 dark:text-amber-300 mb-1">
+            <h3 className="font-medium text-amber-800 dark:text-amber-300 mb-1">
               {Label}
             </h3>
             {block.content && (
@@ -117,7 +117,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
       case "video":
         return (
           <div className="flex-1 p-3 bg-red-50 dark:bg-red-900/20 rounded-md">
-            <h3 className="font-bold text-red-800 dark:text-red-300 mb-1">
+            <h3 className="font-medium text-red-800 dark:text-red-300 mb-1">
               {Label}
             </h3>
             {block.content && (
@@ -136,7 +136,7 @@ export const BlockPreview = React.memo(function BlockPreview({ block, index }: B
         return (
           <div className="flex-1 p-3 bg-gray-50 dark:bg-gray-800 rounded-md">
             <div className="flex items-center justify-between mb-1">
-              <h3 className="font-bold text-gray-800 dark:text-gray-300">
+              <h3 className="font-medium text-gray-800 dark:text-gray-300">
                 {Label}
               </h3>
               {block.data?.language && (

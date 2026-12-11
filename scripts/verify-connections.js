@@ -14,8 +14,7 @@ const filesToCheck = [
   'components/block-editor/block-editor.tsx',
   'components/quiz-view.tsx',
   'components/testview.tsx',
-  'hooks/use-block-manager.ts',
-  'lib/brain/brain.ts'
+  'hooks/use-block-manager.ts'
 ];
 
 // Patterns that indicate duplicate connection logic

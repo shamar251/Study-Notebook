@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { CheckCircle2, Loader2, RefreshCw, Layers, EyeOff, Eye, AlertTriangle } from "lucide-react"
+import { CheckCircle2, Loader2, EyeOff, Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
@@ -10,7 +10,7 @@ import type { Note, Folder } from "@/lib/db"
 import { AnkiConnect, AnkiError, checkAnki, type AnkiStatus } from "@/lib/anki/ankiconnect"
 import { ANKI_SETTINGS_EVENT, loadAnkiSettings, saveAnkiSettings, type AnkiSettings } from "@/lib/anki/settings"
 import { buildNoteCards, flattenDesired } from "@/lib/anki/service"
-import { loadExisting, planSync, planIsEmpty, syncCards, type ExistingNote, type SyncResult } from "@/lib/anki/sync"
+import { loadExisting, planSync, syncCards, type ExistingNote, type SyncResult } from "@/lib/anki/sync"
 import { renderAnkiHtml } from "@/lib/anki/preview"
 import 'katex/dist/katex.min.css'
 
@@ -107,15 +107,6 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
     return "synced"
   }
 
-  const counts = useMemo(() => {
-    const c = { new: 0, changed: 0, synced: 0 }
-    if (!plan) return c
-    c.new = plan.add.length
-    c.changed = new Set([...plan.update.map(u => u.desired.card.id), ...plan.move.map(m => m.existing.sophiaId)]).size
-    c.synced = desired.length - c.new - c.changed
-    return c
-  }, [plan, desired.length])
-
   const sync = async () => {
     setSyncing(true)
     try {
@@ -158,7 +149,6 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
 
   const totalCards = desired.length
   const showNoteHeadings = groups.length > 1
-  const nothingToSync = plan ? planIsEmpty(plan) : false
   const pendingCount = plan
     ? plan.add.length + plan.update.length + plan.move.length + plan.orphanTag.length + plan.orphanDelete.length + plan.restore.length
     : 0
@@ -168,58 +158,30 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
   return (
     <div className="flex h-full flex-col overflow-hidden">
       {/* Header */}
-      <div className="border-b px-6 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="flex items-center gap-2 text-xl font-semibold">
-              <Layers className="h-5 w-5" /> Anki cards
-              <span className="text-base font-normal text-muted-foreground">· {title}</span>
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {totalCards} card{totalCards === 1 ? "" : "s"} from your Who, What and How blocks
-              {plan && ` · ${counts.new} new · ${counts.changed} changed · ${counts.synced} in Anki`}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-sm" title={status?.error}>
-              <span className={`h-2.5 w-2.5 rounded-full ${connected ? "bg-green-500" : status ? "bg-red-500" : "bg-gray-400"}`} />
-              {checking && !status ? "Checking…" : connected ? "Anki connected" : "Anki not connected"}
-            </div>
-            <Button variant="outline" size="sm" onClick={refresh} disabled={checking} title="Check Anki again">
-              <RefreshCw className={`h-4 w-4 ${checking ? "animate-spin" : ""}`} />
-            </Button>
-            <Button onClick={sync} disabled={!connected || syncing || (totalCards === 0 && !plan?.orphanTag.length)}>
-              {syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              {nothingToSync ? "Sync again" : pendingCount > 0 ? `Sync ${pendingCount} change${pendingCount === 1 ? "" : "s"}` : "Sync to Anki"}
-            </Button>
-          </div>
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-          <label className="flex items-center gap-2">
-            <Switch checked={settings.autoSync} onCheckedChange={v => updateSettings({ autoSync: v })} />
-            Sync automatically after I stop editing
-          </label>
-          <span className="text-muted-foreground">
-            Deck: <code className="rounded bg-muted px-1 py-0.5">{groups[0]?.cards[0]?.deck ?? settings.rootDeck}</code>
-          </span>
-        </div>
-
-        {status && !connected && (
-          <div className="mt-3 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              Open Anki and install the AnkiConnect add-on (Tools → Add-ons → Get Add-ons → code <b>2055492159</b>), then restart Anki.
-              Your cards are shown below and will sync once Anki is reachable.
+      <div className="border-b px-6 py-3">
+        <div className="flex items-center gap-4">
+          <h2 className="min-w-0 flex-1 truncate text-base font-medium">
+            Anki cards <span className="font-normal text-muted-foreground">· {totalCards} · {title}</span>
+          </h2>
+          {status && !connected ? (
+            <span className="text-sm text-muted-foreground" title="Install the AnkiConnect add-on (code 2055492159) and keep Anki open.">
+              Open Anki to sync
             </span>
-          </div>
-        )}
+          ) : null}
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Switch checked={settings.autoSync} onCheckedChange={v => updateSettings({ autoSync: v })} />
+            Auto-sync
+          </label>
+          <Button size="sm" onClick={sync} disabled={!connected || syncing || (totalCards === 0 && !plan?.orphanTag.length)}>
+            {syncing || checking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {pendingCount > 0 ? `Sync ${pendingCount}` : "Sync"}
+          </Button>
+        </div>
+
         {orphanCount > 0 && (
           <p className="mt-3 text-sm text-muted-foreground">
-            {orphanCount} card{orphanCount === 1 ? "" : "s"} in Anki {orphanCount === 1 ? "no longer matches a block" : "no longer match a block"}.{" "}
-            {settings.orphans === "delete"
-              ? `${orphanCount === 1 ? "It" : "They"} will be deleted on the next sync.`
-              : `${orphanCount === 1 ? "It" : "They"}'ll be tagged sophia_removed on the next sync, keeping your review history.`}
+            {orphanCount} card{orphanCount === 1 ? "" : "s"} in Anki no longer match a block and will be{" "}
+            {settings.orphans === "delete" ? "deleted" : "tagged sophia_removed"} on the next sync.
           </p>
         )}
       </div>
@@ -236,7 +198,7 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
         {groups.map(({ note, cards, excluded }) => (
           <section key={note.id} className="mb-8">
             {showNoteHeadings && (cards.length > 0 || excluded.length > 0) && (
-              <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{note.title || "Untitled"}</h3>
+              <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-muted-foreground">{note.title || "Untitled"}</h3>
             )}
             <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
               {cards.map(({ card }) => {
@@ -246,10 +208,10 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
                     <div className="mb-3 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Badge variant="outline">{card.kind === "sequence" ? "Sequence" : "Basic"}</Badge>
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATE_CLASS[state]}`}>
+                        {state !== "unknown" && <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATE_CLASS[state]}`}>
                           {state === "synced" && <CheckCircle2 className="mr-1 inline h-3 w-3" />}
                           {STATE_LABEL[state]}
-                        </span>
+                        </span>}
                       </div>
                       <Button variant="ghost" size="sm" className="h-7 gap-1 text-xs text-muted-foreground" onClick={() => setExcluded(note, card.whoBlockId, true)} title="Don't create Anki cards for this WHO block">
                         <EyeOff className="h-3.5 w-3.5" /> Skip

@@ -37,7 +37,7 @@ export const BlockDetailCard: React.FC<BlockDetailCardProps> = ({ block, onClose
         }}
         onClick={() => setMinimized(false)}
       >
-        <span className="font-bold mr-2">{block.type.toUpperCase()}</span>
+        <span className="font-medium mr-2">{block.type.toUpperCase()}</span>
         <span className="text-xs text-gray-500 truncate flex-1">{block.content ? block.content.slice(0, 24) : 'Empty'}</span>
         <ChevronUp className="ml-2 w-4 h-4 text-gray-400" />
       </div>
@@ -62,7 +62,7 @@ export const BlockDetailCard: React.FC<BlockDetailCardProps> = ({ block, onClose
       onClick={e => e.stopPropagation()}
     >
       <div className="flex items-center justify-between mb-1">
-        <div className="font-bold">Block Details</div>
+        <div className="font-medium">Block Details</div>
         <button
           className="p-1 rounded hover:bg-gray-100"
           style={{ lineHeight: 0 }}

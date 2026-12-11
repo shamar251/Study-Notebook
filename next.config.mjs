@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // Production builds use their own folder so they never collide with a running `next dev`.
+  distDir: process.env.NODE_ENV === 'production' ? '.next-build' : '.next',
   eslint: {
     ignoreDuringBuilds: true,
   },

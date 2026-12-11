@@ -15,9 +15,9 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
     const parseMarkdown = (markdown: string) => {
       const parsed = markdown
         // Headers
-        .replace(/^# (.*$)/gm, '<h1 class="text-2xl font-bold my-3">$1</h1>')
-        .replace(/^## (.*$)/gm, '<h2 class="text-xl font-bold my-2">$1</h2>')
-        .replace(/^### (.*$)/gm, '<h3 class="text-lg font-bold my-2">$1</h3>')
+        .replace(/^# (.*$)/gm, '<h1 class="text-2xl font-medium my-3">$1</h1>')
+        .replace(/^## (.*$)/gm, '<h2 class="text-xl font-medium my-2">$1</h2>')
+        .replace(/^### (.*$)/gm, '<h3 class="text-lg font-medium my-2">$1</h3>')
         // Bold
         .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
         // Italic

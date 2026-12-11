@@ -12,6 +12,7 @@ interface DraggableItemProps {
   depth: number
   isActive?: boolean
   noteCount?: number
+  hint?: string
   isExpanded?: boolean
   hasChildren?: boolean
   favorite?: boolean
@@ -28,6 +29,7 @@ export function DraggableItem({
   depth,
   isActive,
   noteCount,
+  hint,
   isExpanded,
   hasChildren,
   favorite,
@@ -86,7 +88,7 @@ export function DraggableItem({
     <div
       ref={setNodeRef}
       style={{ ...style, marginLeft: `${totalIndent}px` }}
-      className={`flex items-center py-1 px-2 rounded-sm cursor-pointer relative
+      className={`group flex items-center py-1 px-2 rounded-sm cursor-pointer relative
         ${isActive ? "bg-accent/50" : "hover:bg-accent/20"}
         ${getDragStyle()}
       `}
@@ -114,23 +116,19 @@ export function DraggableItem({
         ) : (
           depth === 0 && <div className="w-4 h-4 mr-1" />
         )}
-        {type === 'folder' ? (
-          <FolderIcon className="w-4 h-4 mr-2 text-muted-foreground" />
-        ) : (
-          <File className="w-4 h-4 mr-2 text-muted-foreground" />
-        )}
-        <span className="text-sm truncate">{name}</span>
+        <span className={'truncate text-sm font-normal text-foreground'}>{name}</span>
+        {hint && <span className="ml-2 shrink-0 text-xs text-muted-foreground">{hint}</span>}
         {/* Tooltip overlay for move target */}
         {isOver && type === 'folder' && (
           <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 px-3 py-2 rounded bg-black text-white text-xs shadow-lg whitespace-nowrap z-50 pointer-events-none">
             <FolderIcon className="inline w-4 h-4 mr-1 -mt-0.5" />
-            <span className="font-semibold">{name}</span>
+            <span className="font-medium">{name}</span>
             <span className="ml-1 text-muted-foreground">Move into "{name}"</span>
           </div>
         )}
       </div>
       {type === 'folder' && noteCount !== undefined && noteCount > 0 && (
-        <span className="text-xs text-muted-foreground ml-1">{noteCount}</span>
+        <span className="text-xs text-muted-foreground ml-1 opacity-0 group-hover:opacity-100 transition-opacity">{noteCount}</span>
       )}
     </div>
   )

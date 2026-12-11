@@ -3,9 +3,9 @@ import "@/app/globals.css"
 import { Toaster } from "@/components/ui/toaster"
 import { ThemeProvider } from "@/components/theme-provider"
 import type { Metadata } from "next"
-import { Inter } from "next/font/google"
+import { IBM_Plex_Sans } from "next/font/google"
 
-const inter = Inter({ subsets: ["latin"] })
+const appFont = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-app", display: "swap" })
 
 export default function RootLayout({
   children,
@@ -14,7 +14,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body>
+      <body className={appFont.variable}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
@@ -30,5 +30,6 @@ export default function RootLayout({
 }
 
 export const metadata: Metadata = {
-  generator: 'v0.dev'
+  generator: 'v0.dev',
+  icons: { icon: '/icon.png' }
 };

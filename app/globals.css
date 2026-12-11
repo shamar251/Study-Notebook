@@ -1,7 +1,6 @@
 @import 'tailwindcss/base';
 @import 'tailwindcss/components';
 @import 'tailwindcss/utilities';
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 @layer base {
   :root {
@@ -83,7 +82,7 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+    font-family: var(--font-app), 'Segoe UI', Arial, sans-serif;
   }
 
   /* Performance optimizations for smooth scrolling */
@@ -153,12 +152,12 @@
 }
 
 /* For dark mode */
-body.dark ::-webkit-scrollbar-thumb {
+.dark ::-webkit-scrollbar-thumb {
   background: #27272a;
   /* Tailwind zinc-800 */
 }
 
-body.dark ::-webkit-scrollbar-thumb:hover {
+.dark ::-webkit-scrollbar-thumb:hover {
   background: #52525b;
   /* Tailwind zinc-600 */
 }
@@ -175,7 +174,7 @@ body.dark ::-webkit-scrollbar-thumb:hover {
   /* Tailwind zinc-900 */
 }
 
-body.dark .modern-sidebar {
+.dark .modern-sidebar {
   background: #18181b;
   /* Tailwind zinc-900 */
   color: #f4f4f5;
@@ -196,7 +195,7 @@ body.dark .modern-sidebar {
   color: #0f172a;
 }
 
-body.dark .modern-sidebar .flex.items-center.gap-2.px-2.py-1.rounded:hover {
+.dark .modern-sidebar .flex.items-center.gap-2.px-2.py-1.rounded:hover {
   background: #27272a;
   color: #f4f4f5;
 }
@@ -206,7 +205,7 @@ body.dark .modern-sidebar .flex.items-center.gap-2.px-2.py-1.rounded:hover {
   color: #0f172a !important;
 }
 
-body.dark .modern-sidebar .bg-accent\/30 {
+.dark .modern-sidebar .bg-accent\/30 {
   background: #27272a !important;
   color: #f4f4f5 !important;
 }
@@ -220,7 +219,7 @@ body.dark .modern-sidebar .bg-accent\/30 {
   color: #64748b;
 }
 
-body.dark .modern-sidebar .h-4.w-4.text-muted-foreground {
+.dark .modern-sidebar .h-4.w-4.text-muted-foreground {
   color: #a1a1aa;
 }
 
@@ -232,7 +231,7 @@ body.dark .modern-sidebar .h-4.w-4.text-muted-foreground {
   border-bottom: 1px solid #e5e7eb;
 }
 
-body.dark .modern-sidebar .border-b {
+.dark .modern-sidebar .border-b {
   border-bottom: 1px solid #27272a;
 }
 
@@ -240,7 +239,7 @@ body.dark .modern-sidebar .border-b {
   background: #cbd5e1;
 }
 
-body.dark .modern-sidebar .w-1.h-full.bg-accent {
+.dark .modern-sidebar .w-1.h-full.bg-accent {
   background: #27272a;
 }
 

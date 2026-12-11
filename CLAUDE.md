@@ -20,15 +20,18 @@ Done: removed Review page, Tasks tabs, FSRS (`ts-fsrs`) and Supabase; Dexie v8 d
 - UI: `components/anki-view.tsx` (note tab and folder view), `components/anki-settings.tsx`, `hooks/use-anki-autosync.ts` (4 s debounce after an edit, on by default), settings in `lib/anki/settings.ts` (localStorage `anki-settings`).
 - Tests: `tests/anki-*.test.ts` use an in-memory fake AnkiConnect. The sync has **not** been verified against real Anki yet; the first real run (Anki open, AnkiConnect code `2055492159`) may expose API mismatches.
 
+## Layout
+- Tabs per note: **Canvas** (`components/block-visualizer/BlockCanvas.tsx`, react-flow-renderer v10), **Editor**, **Anki**. Canvas positions/sizes live in `block.data` (`x`, `y`, `w`, `h`); link labels in `block.data.linkLabels[targetId]` on the source block. Untyped "Idea" blocks are `type:"note"` with `data.untyped=true`.
+- Sidebar (`components/sidebar.tsx`): left rail (collapse arrow, Trash, Settings), a `+` menu and search, then the folder tree with loose notes under it. Ctrl+B collapses it.
+- Font is IBM Plex Sans via `next/font` (`--font-app`). Dark mode is the `dark` class on `<html>`, so use `.dark` selectors, not `body.dark`.
+
 ## Gotchas
-- `lib/db.js` and `lib/ragHandler.js` duplicate the `.ts` files on purpose: `server.js`, `scripts/reindex-qdrant.js` and Electron main (`require("./lib/ragHandler.js")`, `postbuild` copies `lib/` into `electron/dist/lib`) load the JS. Electron main cannot import `lib/*.ts`. Don't delete the `.js` files without testing the Electron build.
+- `lib/db.js` is a leftover duplicate of `lib/db.ts`; Electron main no longer loads it. `postbuild` still copies `lib/` into `electron/dist/lib`. Remove both only after testing the Electron build.
 - `electron/preload.js` is a stale compiled copy; the build emits `electron/dist/preload.js` from `preload.ts`.
 - `Window.electronAPI` is typed once, in `electron/preload.ts`.
-- Editor saves embed to `/api/embed` (needs Ollama + `nomic-embed-text`); failures only log a warning.
 - The owner's local `main` had uncommitted edits; they are on a local `my-local-backup` branch.
+- Removed: chat/RAG (Ollama, Qdrant, `/api/embed`), semantic-agents page, Quiz and Test modes, the old graph visualizers.
 
-## Further simplification candidates (not decided; ask before removing)
-- RAG chat (`lib/ragHandler`, `lib/brain/`, `server.js`, `app/api/embed`, Ollama, `scripts/`), `semantic-agents` page (WIP placeholder), `note-dashboard` chat.
-- Three block graph visualizers (`components/block-visualizer/`: D3, React Flow, force graph) and the View Mode tab; unused deps follow (`@antv/*`, d3, reactflow).
-- Quiz and Test modes with LLM grading (`quiz-view`, `testview`, `distractor-generator`, `question-generator`) now that Anki handles review.
-- Root scratch files (`test-dexie.*`, `test-rag.js`), stale `docs/TODO.md`, the very large `note-app.tsx` and `sidebar.tsx`.
+## Leftovers (not decided; ask before removing)
+- `testSessions` / `quizSessions` Dexie tables and quiz fields in `Note.studyStats`.
+- Root scratch files (`test-dexie.*`, `test-rag.js`), `lib/db.js`, the very large `note-app.tsx` and `sidebar.tsx`.

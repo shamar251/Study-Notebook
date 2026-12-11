@@ -33,13 +33,13 @@ export default function AddBlockButton({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuItem onClick={() => onAddBlock("who")}>
-          <span className="w-4 h-4 mr-2 flex items-center justify-center text-xs font-bold bg-blue-100 dark:bg-blue-900 rounded">
+          <span className="w-4 h-4 mr-2 flex items-center justify-center text-xs font-medium bg-blue-100 dark:bg-blue-900 rounded">
             W
           </span>
           <span>Who Block</span>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onAddBlock("what")}>
-          <span className="w-4 h-4 mr-2 flex items-center justify-center text-xs font-bold bg-green-100 dark:bg-green-900 rounded">
+          <span className="w-4 h-4 mr-2 flex items-center justify-center text-xs font-medium bg-green-100 dark:bg-green-900 rounded">
             ?
           </span>
           <span>What Block</span>

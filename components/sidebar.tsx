@@ -15,13 +15,13 @@ import {
   Search,
   FileText,
   FolderPlus,
+  Plus,
   Layout,
   Settings,
   Bookmark,
   RotateCcw,
   User, // Add User icon for profile button
   ChevronLeft, // For collapse button
-  Bot, // Add Bot icon for semantic agents
 } from "lucide-react"
 import {
   DndContext,
@@ -83,6 +83,7 @@ interface SidebarProps {
   activeFolder: string | null
   setActiveFolder: (folderId: string | null) => void
   onFolderClick: (folderId: string) => void
+  onSyncFolderToAnki?: (folderId: string) => void
   onFolderDropdownClick: (folderId: string) => void
   setActiveNote: (note: Note | null) => void
   createFolder: (name: string, parentId: string | null, description?: string) => void
@@ -91,7 +92,7 @@ interface SidebarProps {
   deleteFolder: (folderId: string) => void
   deselectNote: () => void
   renameFolder: (folderId: string, newName: string) => void
-  createNewNote: () => void
+  createNewNote: (folderId?: string | null) => void
   moveItem: (itemId: string, newParentId: string | null, itemType: 'folder' | 'note') => void
   searchQuery: string
   setSearchQuery: (q: string) => void
@@ -103,7 +104,6 @@ interface SidebarProps {
   restoreItem: (itemId: string, itemType: 'folder' | 'note') => void
   permanentDeleteItem: (itemId: string, itemType: 'folder' | 'note') => void
   toggleFavorite: (itemId: string, itemType: 'folder' | 'note') => void
-  onSemanticAgentsClick: () => void // <-- add this
 }
 
 // Custom alphanumeric sort: numbers first, then letters (case-insensitive)
@@ -125,6 +125,7 @@ export default function Sidebar({
   activeFolder,
   setActiveFolder,
   onFolderClick,
+  onSyncFolderToAnki,
   onFolderDropdownClick,
   setActiveNote,
   createFolder,
@@ -145,7 +146,6 @@ export default function Sidebar({
   restoreItem,
   permanentDeleteItem,
   toggleFavorite,
-  onSemanticAgentsClick,
 }: SidebarProps) {
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
     root: true,
@@ -165,26 +165,15 @@ export default function Sidebar({
   const [dragStartPosition, setDragStartPosition] = useState<{ x: number; y: number } | null>(null)
   const [navSection, setNavSection] = useState<'notes' | 'search' | 'favorites' | 'trash'>('notes')
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [showSettingsMenu, setShowSettingsMenu] = useState(false)
-  const [showProfileMenu, setShowProfileMenu] = useState(false); // Profile menu state
   const [collapsed, setCollapsed] = useState(false); // Sidebar collapsed state
-  const menuRef = useRef<HTMLDivElement>(null);
-  const settingsBtnRef = useRef<HTMLDivElement>(null);
-
-  // Add mouse move handler
+  // Ctrl/Cmd+B toggles the sidebar.
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      if (showSettingsMenu) {
-        const windowHeight = window.innerHeight;
-        if (e.clientY < windowHeight / 2) {
-          setShowSettingsMenu(false);
-        }
-      }
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, [showSettingsMenu]);
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') { e.preventDefault(); setCollapsed(c => !c) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -193,6 +182,18 @@ export default function Sidebar({
       },
     })
   )
+
+  // Reveal the open note: expand every folder on its path.
+  useEffect(() => {
+    if (!activeNote) return
+    const open: Record<string, boolean> = {}
+    let fid: string | null = activeNote.folderId
+    while (fid && fid !== 'root') {
+      open[fid] = true
+      fid = folders.find(f => f.id === fid)?.parentId ?? null
+    }
+    if (Object.keys(open).length) setExpandedFolders(prev => ({ ...prev, ...open }))
+  }, [activeNote?.id])
 
   useEffect(() => {
     if (folderToRename) {
@@ -352,6 +353,8 @@ export default function Sidebar({
   // Filter out deleted items for normal view
   const activeFolders = folders.filter(folder => !folder.deletedAt);
   const activeNotes = notes.filter(note => !note.deletedAt);
+  const titleCounts = activeNotes.reduce<Record<string, number>>((m, n) => { m[n.title] = (m[n.title] ?? 0) + 1; return m }, {});
+  const noteHint = (n: Note) => (titleCounts[n.title] > 1 && n.updatedAt ? new Date(n.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : undefined);
 
   // Get deleted items for trash view
   const deletedFolders = folders.filter(folder => folder.deletedAt);
@@ -393,7 +396,6 @@ export default function Sidebar({
                   hasChildren={hasChildren}
                   favorite={folder.favorite}
                   onClick={() => {
-                    setActiveNote(null);
                     setActiveFolder(folder.id);
                     handleFolderRowClick(folder.id);
                   }}
@@ -404,7 +406,7 @@ export default function Sidebar({
               </ContextMenuTrigger>
 
               <ContextMenuContent className="w-56">
-                <ContextMenuItem onClick={createNewNote}>
+                <ContextMenuItem onClick={() => createNewNote(folder.id)}>
                   <File className="w-4 h-4 mr-2" /> New note
                 </ContextMenuItem>
                 <ContextMenuItem
@@ -416,6 +418,9 @@ export default function Sidebar({
                   <FolderIcon className="w-4 h-4 mr-2" /> New folder
                 </ContextMenuItem>
                 <ContextMenuSeparator />
+                <ContextMenuItem onClick={() => onSyncFolderToAnki?.(folder.id)}>
+                  <Layout className="w-4 h-4 mr-2" /> Sync folder to Anki
+                </ContextMenuItem>
                 <ContextMenuItem
                   onClick={() => toggleFavorite(folder.id, 'folder')}
                 >
@@ -466,6 +471,7 @@ export default function Sidebar({
                           id={`note-${note.id}`}
                           type="note"
                           name={note.title}
+                          hint={noteHint(note)}
                           depth={depth + 1}
                           isActive={activeNote?.id === note.id}
                           favorite={note.favorite}
@@ -506,6 +512,7 @@ export default function Sidebar({
             </ContextMenu>
           );
         })}
+        {parentId === null && childFolders.length > 0 && rootLevelNotes.length > 0 && <div className="mx-3 my-1.5 border-t border-border/60" />}
         {/* Then render root-level notes below folders, always visible at root */}
         {rootLevelNotes.map((note) => (
           <ContextMenu key={note.id}>
@@ -514,6 +521,7 @@ export default function Sidebar({
                 id={`note-${note.id}`}
                 type="note"
                 name={note.title}
+                          hint={noteHint(note)}
                 depth={0}
                 isActive={activeNote?.id === note.id}
                 favorite={note.favorite}
@@ -716,78 +724,28 @@ export default function Sidebar({
       <div className="flex h-full">
         {/* Left vertical icon bar */}
         <div className="flex flex-col items-center w-12 h-full border-r rounded-r-lg border-border bg-background/80 py-2 justify-between">
-          <div>
-            {/* Collapse/Expand button */}
-            <div
-              className={`h-7 w-7 flex items-center justify-center mb-2 rounded-full cursor-pointer hover:bg-accent/20 transition-colors duration-150 text-muted-foreground`}
-              onClick={() => setCollapsed((c) => !c)}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            >
-              {collapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
-            </div>
-            {/* Semantic Agents button */}
+          <button
+            className="h-7 w-7 flex items-center justify-center rounded-full cursor-pointer hover:bg-accent/20 transition-colors duration-150 text-muted-foreground"
+            onClick={() => setCollapsed((c) => !c)}
+            title={collapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
+          >
+            {collapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
+          </button>
+          <div className="flex flex-col items-center gap-1 pb-2">
             <button
-              className="h-7 w-7 flex items-center justify-center rounded-md hover:bg-accent/20 text-muted-foreground mt-1"
-              title="Semantic Agents"
-              aria-label="Semantic Agents"
-              type="button"
-              style={{ background: 'none', border: 'none', padding: 0 }}
-              onClick={onSemanticAgentsClick}
+              className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer hover:bg-accent/20 text-muted-foreground"
+              title="Trash"
+              onClick={() => { setNavSection('trash'); setCollapsed(false) }}
             >
-              <Bot className="h-6 w-6 ml-1" />
+              <Trash2 className="w-5 h-5" strokeWidth={1.5} />
             </button>
-            {/* Home/Dashboard button */}
-            {/* <div
-              className={`h-7 w-7 flex items-center justify-center mb-2 rounded-full cursor-pointer hover:bg-accent/20 transition-colors duration-150 ${showDashboard ? 'bg-accent/30 text-accent-foreground' : 'text-muted-foreground'}`}
-              onClick={onDashboardClick}
-                                  title="Sophia"
+            <button
+              className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer hover:bg-accent/20 text-muted-foreground"
+              title="Settings"
+              onClick={() => setSettingsOpen(true)}
             >
-              <Home className="w-5 h-5 mb-1.5" />
-            </div> */}
-          </div>
-          <div>
-            {/* Settings button with hover-revealed extra buttons */}
-            <div className="relative">
-              {/* Floating menu */}
-              {showSettingsMenu && (
-                <div
-                  ref={menuRef}
-                  className="absolute bottom-12 left-1/2 -translate-x-1/2 flex flex-col items-center space-y-2 z-50"
-                >
-                  <button
-                    className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer bg-background hover:bg-accent/20 text-muted-foreground"
-                    title="Profile"
-                    onClick={() => setShowProfileMenu(true)}
-                  >
-                    <User className="w-5 h-5" />
-                  </button>
-                  <button
-                    className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer bg-background hover:bg-accent/20 text-muted-foreground"
-                    title="Feedback"
-                    onClick={() => { /* handle feedback */ }}
-                  >
-                    <Bookmark className="w-5 h-5" />
-                  </button>
-                  <button
-                    className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer bg-background hover:bg-accent/20 text-muted-foreground"
-                    title="Trash"
-                    onClick={() => setNavSection('trash')}
-                  >
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                </div>
-              )}
-              {/* Settings Button */}
-              <div
-                ref={settingsBtnRef}
-                className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer hover:bg-accent/20 text-muted-foreground mb-2"
-                title="Settings"
-                onClick={() => setSettingsOpen(true)}
-                onMouseEnter={() => setShowSettingsMenu(true)}
-              >
-                <Settings className="w-5 h-5 mt-5" />
-              </div>
-            </div>
+              <Settings className="w-5 h-5" strokeWidth={1.5} />
+            </button>
           </div>
         </div>
 
@@ -799,22 +757,6 @@ export default function Sidebar({
           onImport={onImport}
           onExport={onExport}
         />
-
-        {/* Profile Switcher Modal (placeholder) */}
-        {showProfileMenu && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-30">
-            <div className="bg-background rounded-lg shadow-lg p-6 min-w-[300px]">
-              <div className="flex justify-between items-center mb-4">
-                <h2 className="text-lg font-semibold">Switch Profile</h2>
-                <button onClick={() => setShowProfileMenu(false)} className="text-muted-foreground hover:text-foreground">✕</button>
-              </div>
-              <div>
-                {/* Profile list and actions will go here */}
-                <div className="text-muted-foreground">Profile switching UI coming soon...</div>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* Main sidebar */}
         {!collapsed && (
@@ -828,90 +770,48 @@ export default function Sidebar({
             className="relative h-full modern-sidebar"
           >
             <div className="h-full w-full border-r rounded-lg border-border bg-background flex flex-col shadow-lg transition-all duration-200 overflow-visible">
-              {/* Header nav section */}
-              <div className="flex items-center justify-between p-2 border-b border-border bg-background/95">
-                <div className="flex gap-1">
-                  <button
-                    className={`px-2 py-1 rounded-md text-sm font-medium flex items-center gap-1 ${navSection === 'notes' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/20'}`}
-                    onClick={() => setNavSection('notes')}
-                  >
-                    <FolderIcon className="h-4 w-4" strokeWidth={1.5} />
-                  </button>
-                  <button
-                    className={`px-2 py-1 rounded-md text-sm font-medium flex items-center gap-1 ${navSection === 'search' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/20'}`}
-                    onClick={() => setNavSection('search')}
-                  >
-                    <Search className="h-4 w-4" strokeWidth={1.5} />
-                  </button>
-                  <button
-                    className={`px-2 py-1 rounded-md text-sm font-medium flex items-center gap-1 ${navSection === 'favorites' ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/20'}`}
-                    onClick={() => setNavSection('favorites')}
-                  >
-                    <Bookmark className="h-4 w-4" strokeWidth={1.5} />
-                  </button>
+              {/* Search + add */}
+              {navSection === 'trash' ? (
+                <div className="flex items-center justify-between border-b border-border px-3 py-2 text-sm">
+                  <span>Trash</span>
+                  <button className="text-muted-foreground hover:text-foreground" onClick={() => setNavSection('notes')}>Back</button>
                 </div>
-              </div>
-
-              {/* Action bar - only show for notes section */}
-              {navSection === 'notes' && (
-                <div className="flex items-center justify-start gap-1 border-b border-border bg-background/95 py-1 pl-2">
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          className="h-7 w-7 flex items-center justify-center rounded-md hover:bg-accent/20 text-muted-foreground"
-                          onClick={createNewNote}
-                          title="New note"
-                        >
-                          <FileText className="h-4 w-4" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>New note</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          className="h-7 w-7 flex items-center justify-center rounded-md hover:bg-accent/20 text-muted-foreground"
-                          onClick={handleNewFolderButton}
-                          title="New folder"
-                        >
-                          <FolderPlus className="h-4 w-4" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>New folder</TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <button
-                          className="h-7 w-7 flex items-center justify-center rounded-md hover:bg-accent/20 text-muted-foreground"
-                          onClick={handleCreateParentFolder}
-                          title="New parent folder"
-                        >
-                          <Layout className="h-4 w-4" />
-                        </button>
-                      </TooltipTrigger>
-                      <TooltipContent>New parent folder</TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-              )}
-
-              {/* Search bar, only visible when 'search' tab is active */}
-              {navSection === 'search' && (
-                <div className="flex items-center px-2 py-2 border-b border-border bg-background/95">
-                  <Search className="w-4 h-4 mr-2 text-muted-foreground" />
-                  <Input
-                    placeholder="Search notes and tags..."
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    className="h-8 text-sm"
-                  />
+              ) : (
+                <div className="flex items-center gap-1 border-b border-border px-2 py-2">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/20" title="New">
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuItem onClick={() => createNewNote(null)}>New note</DropdownMenuItem>
+                      {activeFolder && folders.find(f => f.id === activeFolder) && (
+                        <DropdownMenuItem onClick={() => createNewNote(activeFolder)}>
+                          New note in {folders.find(f => f.id === activeFolder)!.name}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem onClick={handleNewFolderButton}>New folder</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} />
+                    <input
+                      className="h-8 w-full rounded-md bg-muted/50 pl-8 pr-2 text-sm outline-none placeholder:text-muted-foreground focus:bg-muted"
+                      placeholder="Search"
+                      value={searchQuery}
+                      onChange={e => { setSearchQuery(e.target.value); setNavSection(e.target.value ? 'search' : 'notes') }}
+                      onKeyDown={e => { if (e.key === 'Escape') { setSearchQuery(''); setNavSection('notes') } }}
+                    />
+                  </div>
                 </div>
               )}
 
               {/* Main content: notes/folders, search, favorites, or trash */}
               {navSection === 'notes' ? (
-                renderFolderTree(null)
+                <div className="flex min-h-0 flex-1 flex-col">
+                  {renderFolderTree(null)}
+                </div>
               ) : navSection === 'search' ? (
                 // Search results list
                 activeNotes.length > 0 ? (
@@ -934,33 +834,6 @@ export default function Sidebar({
                 renderFavoritesContent()
               ) : (
                 renderTrashContent()
-              )}
-
-              {/* Footer section */}
-
-
-              {/* Dialogs and overlays (unchanged) */}
-              <div className="p-2 flex items-center justify-between border-b border-border">
-                {/* <div
-                  className="flex items-center gap-2 px-2 py-1 text-sm font-normal rounded-md cursor-pointer hover:bg-accent/20"
-                  onClick={onDashboardClick}
-                >
-                  <Home className="w-4 h-4" /> Sophia
-                </div> */}
-              </div>
-
-              {activeNote && (
-                <div className="p-2 border-b border-border">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm truncate flex-1">{activeNote.title}</span>
-                    <div
-                      className="h-6 w-6 flex items-center justify-center cursor-pointer text-muted-foreground hover:bg-accent/20 rounded-sm"
-                      onClick={deselectNote}
-                    >
-                      <ChevronDown className="h-3 w-3" />
-                    </div>
-                  </div>
-                </div>
               )}
 
               {/* Create Folder Dialog */}

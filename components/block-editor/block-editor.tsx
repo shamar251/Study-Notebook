@@ -763,7 +763,7 @@ export const BlockEditor = React.memo(function BlockEditor({
                       ? "False statement (click to restore)"
                       : "Toggle to True/False statement"
                 }
-                className={`ml-1 px-2 py-0.5 rounded-full text-xs font-bold border transition-colors
+                className={`ml-1 px-2 py-0.5 rounded-full text-xs font-medium border transition-colors
                   ${block.truthState === "true"
                     ? "bg-pr-100 border-green-500 text-green-800 dark:bg-green-900/30 dark:text-green-200"
                     : block.truthState === "false"

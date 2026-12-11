@@ -25,7 +25,7 @@ export const GroupDetailModal: React.FC<GroupDetailModalProps> = ({ groupBlocks,
       }}
       onClick={e => e.stopPropagation()}
     >
-      <div className="font-bold text-lg mb-2">Linked Group Information</div>
+      <div className="font-medium text-lg mb-2">Linked Group Information</div>
       <div className="mb-4 text-sm text-gray-600">This group contains {groupBlocks.length} blocks:</div>
       <ul className="mb-4">
         {groupBlocks.map(b => (
