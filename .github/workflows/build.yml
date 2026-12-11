@@ -23,12 +23,13 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      # dmg-license is macOS-only; the lockfile was generated on Windows, so it is missing there.
-      - run: npm install --no-save dmg-license
-        if: runner.os == 'macOS'
       - run: npm test
       - run: npx next build
       - run: npx tsc -p electron/tsconfig.json
+      # Installed after tests and build, since it can prune other dev packages.
+      # dmg-license is macOS-only; the lockfile was generated on Windows, so it is missing there.
+      - run: npm install --no-save dmg-license
+        if: runner.os == 'macOS'
       - run: npx electron-builder ${{ matrix.flag }} --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false   # unsigned builds; remove once you have signing certificates
