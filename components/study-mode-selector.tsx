@@ -13,7 +13,7 @@ import type { Note } from "@/components/note-app"
 interface StudyModeSelectorProps {
   folderName: string
   folderDescription?: string
-  onSelectMode: (mode: "flashcards" | "quiz" | "test") => void
+  onSelectMode: (mode: "anki" | "quiz" | "test") => void
   onCreateNote: () => void
   folderNotes: Note[]
   onEditDescription?: (description: string) => void
@@ -105,24 +105,24 @@ export default function StudyModeSelector({
                 <CardHeader className="bg-blue-50 dark:bg-blue-900/20 rounded-t-lg">
                   <CardTitle className="flex items-center gap-2">
                     <BookOpen className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                    Flashcard Study
+                    Anki Cards
                   </CardTitle>
-                  <CardDescription>Review with interactive flashcards</CardDescription>
+                  <CardDescription>Preview and sync cards to Anki</CardDescription>
                 </CardHeader>
                 <CardContent className="pt-6">
                   <p className="text-gray-600 dark:text-gray-400">
-                    Study with flashcards created from your Who and What blocks. Flip cards to test your knowledge.
+                    Turn your linked Who, What and How blocks into Anki cards and sync them with one click.
                   </p>
                   <div className="mt-4 bg-blue-50 dark:bg-blue-900/10 p-3 rounded-md">
                     <div className="flex items-center gap-2 text-sm text-blue-700 dark:text-blue-300">
                       <CheckCircle className="w-4 h-4" />
-                      <span>Best for initial learning and memorization</span>
+                      <span>Anki schedules your reviews</span>
                     </div>
                   </div>
                 </CardContent>
                 <CardFooter>
-                  <Button className="w-full" onClick={() => onSelectMode("flashcards")}>
-                    Start Flashcards <ArrowRight className="w-4 h-4 ml-2" />
+                  <Button className="w-full" onClick={() => onSelectMode("anki")}>
+                    Open Anki Cards <ArrowRight className="w-4 h-4 ml-2" />
                   </Button>
                 </CardFooter>
               </Card>

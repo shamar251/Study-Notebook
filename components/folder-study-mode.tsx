@@ -37,7 +37,7 @@ interface FolderStudyModeProps {
   onCreateSubfolder: (name: string, description?: string) => void
   onEditDescription?: (description: string) => void
   onEditName?: (name: string) => void
-  onSelectMode: (mode: "flashcards" | "quiz" | "test", note?: Note, subfolderId?: string) => void
+  onSelectMode: (mode: "anki" | "quiz" | "test", note?: Note, subfolderId?: string) => void
   onNoteClick: (note: Note) => void
 }
 
@@ -51,7 +51,7 @@ interface NestedFolderProps {
   noteTestSessions: { [noteId: string]: any }
   subfolderTestSessions: { [subfolderId: string]: any }
   onOpenSubfolder: (subfolderId: string) => void
-  onSelectMode: (mode: "flashcards" | "quiz" | "test", note?: Note, subfolderId?: string) => void
+  onSelectMode: (mode: "anki" | "quiz" | "test", note?: Note, subfolderId?: string) => void
   onNoteClick: (note: Note) => void
   depth: number
 }
@@ -109,7 +109,7 @@ function NestedFolder({
             className="flex items-center w-[90px] justify-start"
             onClick={e => {
               e.stopPropagation();
-              onSelectMode("flashcards", undefined, folder.id);
+              onSelectMode("anki", undefined, folder.id);
             }}
           >
             <Layers className="w-4 h-4 mr-2" /> Cards
@@ -154,7 +154,7 @@ function NestedFolder({
                   className="flex items-center w-[90px] justify-start"
                   onClick={e => {
                     e.stopPropagation();
-                    onSelectMode("flashcards", note);
+                    onSelectMode("anki", note);
                   }}
                 >
                   <Layers className="w-4 h-4 mr-2" /> Cards
@@ -530,7 +530,7 @@ export default function FolderStudyMode({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent>
-                  <DropdownMenuItem onClick={() => onSelectMode("flashcards")}> <Layers className="w-4 h-4 mr-2" /> Flashcards</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => onSelectMode("anki")}> <Layers className="w-4 h-4 mr-2" /> Anki</DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onSelectMode("quiz")}> <ListChecks className="w-4 h-4 mr-2" /> Quiz</DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onSelectMode("test")}> <Timer className="w-4 h-4 mr-2" /> Test</DropdownMenuItem>
                 </DropdownMenuContent>
@@ -620,7 +620,7 @@ export default function FolderStudyMode({
                         className="flex items-center w-[90px] justify-start"
                         onClick={e => {
                           e.stopPropagation();
-                          onSelectMode("flashcards", note);
+                          onSelectMode("anki", note);
                         }}
                       >
                         <Layers className="w-4 h-4 mr-2" /> Cards

@@ -10,7 +10,8 @@ import StudyModeSelector from "@/components/study-mode-selector"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import FlashcardView from "@/components/flashcard-view"
+import AnkiView from "@/components/anki-view"
+import { useAnkiAutoSync } from "@/hooks/use-anki-autosync"
 import QuizView from "@/components/quiz-view"
 import { useToast } from "@/components/ui/use-toast"
 import FolderStudyMode from "@/components/folder-study-mode"
@@ -41,7 +42,7 @@ export default function NoteApp() {
   const [activeNote, setActiveNote] = useState<Note | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
-  const [view, setView] = useState<"editor" | "flashcards" | "quiz" | "test" | "view" | "dashboard" | "semantic-agents" | null>(null);
+  const [view, setView] = useState<"editor" | "anki" | "quiz" | "test" | "view" | "dashboard" | "semantic-agents" | null>(null);
   const [showStudyModeSelector, setShowStudyModeSelector] = useState(false);
   const [folderNotes, setFolderNotes] = useState<Note[]>([])
   const { theme, setTheme } = useTheme();
@@ -56,6 +57,9 @@ export default function NoteApp() {
   const [isElectron, setIsElectron] = useState(false);
   const [currentFilePath, setCurrentFilePath] = useState<string | null>(null);
   const [targetBlockId, setTargetBlockId] = useState<string | null>(null);
+
+  // Send edited notes to Anki shortly after the user stops typing.
+  useAnkiAutoSync(activeNote, folders);
 
   useEffect(() => {
     // Initialize database with default data if empty
@@ -207,6 +211,14 @@ export default function NoteApp() {
     await reloadNotes();
 
     setActiveNote(noteWithTags);
+  };
+
+  // Save a note without opening it (used from the folder-level Anki view).
+  const updateNoteQuietly = async (updatedNote: Note) => {
+    const saved = { ...updatedNote, tags: updatedNote.tags || [], updatedAt: Date.now() };
+    await updateNote(saved);
+    await reloadNotes();
+    setFolderNotes(prev => prev.map(n => (n.id === saved.id ? saved : n)));
   };
 
   const deleteNoteHandler = async (noteId: string) => {
@@ -368,7 +380,7 @@ export default function NoteApp() {
     // This prevents the infinite update loop
   }
 
-  const selectStudyMode = (mode: "flashcards" | "quiz" | "test", note?: Note, subfolderId?: string) => {
+  const selectStudyMode = (mode: "anki" | "quiz" | "test", note?: Note, subfolderId?: string) => {
     if (note) {
       setActiveNote(note);
       setView(mode);
@@ -384,8 +396,8 @@ export default function NoteApp() {
       setActiveFolder(subfolderId);
       setView(mode);
 
-      // If we're starting flashcards, create a study session for context tracking
-      if (mode === 'flashcards') {
+      // If we're opening the Anki view, create a study session for context tracking
+      if (mode === 'anki') {
         // Create a study session for this folder
         const folderName = folders.find(f => f.id === subfolderId)?.name || "Study";
 
@@ -468,7 +480,7 @@ export default function NoteApp() {
     }
   }
 
-  const studyNote = (noteOrFolderId: Note | Note[] | string, mode: "flashcards" | "quiz") => {
+  const studyNote = (noteOrFolderId: Note | Note[] | string, mode: "anki" | "quiz") => {
     if (typeof noteOrFolderId === "string") {
       // It's a folderId: set up folder study mode
       setActiveFolder(noteOrFolderId);
@@ -914,7 +926,7 @@ export default function NoteApp() {
                     </TabsTrigger>
                     <TabsTrigger value="view">View Mode</TabsTrigger>
                     <TabsTrigger value="editor">Editor</TabsTrigger>
-                    <TabsTrigger value="flashcards">Flashcards</TabsTrigger>
+                    <TabsTrigger value="anki">Anki</TabsTrigger>
                     <TabsTrigger value="quiz" onClick={handleQuizTab} disabled={!activeNote}>Quiz</TabsTrigger>
                     <TabsTrigger value="test" onClick={handleTestTab} disabled={!activeNote}>Test</TabsTrigger>
                   </TabsList>
@@ -956,12 +968,12 @@ export default function NoteApp() {
                   <Editor note={activeNote} updateNote={updateNoteHandler} targetBlockId={targetBlockId} />
                 </TabsContent>
 
-                <TabsContent value="flashcards" className="flex-1 p-0 m-0 h-full overflow-hidden">
-                  <FlashcardView
-                    note={activeNote}
-                    onComplete={() => {
-                      updateStudyStats(activeNote.id, "flashcards");
-                    }}
+                <TabsContent value="anki" className="flex-1 p-0 m-0 h-full overflow-hidden">
+                  <AnkiView
+                    notes={[activeNote]}
+                    folders={folders}
+                    title={activeNote.title || "Untitled"}
+                    onUpdateNote={updateNoteHandler}
                   />
                 </TabsContent>
 
@@ -1046,7 +1058,7 @@ export default function NoteApp() {
 
           {/* Folder-level study modes (when activeNote is null but view is set) */}
           {(() => {
-            const shouldRender = !activeNote && !showStudyModeSelector && view && ["flashcards", "quiz", "test"].includes(view);
+            const shouldRender = !activeNote && !showStudyModeSelector && view && ["anki", "quiz", "test"].includes(view);
             console.log('🔄 Render condition check:', {
               activeNote,
               showStudyModeSelector,
@@ -1082,7 +1094,7 @@ export default function NoteApp() {
                       Back to Folder
                     </Button>
                     {/* <span className="text-sm font-medium">
-                    {view === "flashcards" && "Flashcards"}
+                    {view === "anki" && "Anki"}
                     {view === "quiz" && "Quiz"}
                     {view === "test" && "Test"}
                     {activeFolder && ` - ${folders.find(f => f.id === activeFolder)?.name}`}
@@ -1090,35 +1102,13 @@ export default function NoteApp() {
                   </div>
                 </div>
 
-                {view === "flashcards" && (
-                  <>
-                    {console.log('🔄 Rendering FlashcardView with:', {
-                      currentStudySession: !!currentStudySession,
-                      context: currentStudySession?.context || 'none',
-                      folderName: currentStudySession?.folderName || (folders.find(f => f.id === activeFolder)?.name || "Study"),
-                      notesCount: folderNotes.length,
-                      activeFolder
-                    })}
-                    <FlashcardView
-                      notes={folderNotes}
-                      folderName={currentStudySession ? currentStudySession.folderName : (folders.find(f => f.id === activeFolder)?.name || "Study")}
-                      onComplete={() => {
-                        // Handle completion for folder-level flashcards
-                        console.log("Folder flashcards completed");
-
-                        // Handle navigation based on study context
-                        if (currentStudySession?.context === 'folder') {
-                          setView(null);
-                          setShowStudyModeSelector(true);
-                          setCurrentStudySession(null);
-                        } else {
-                          // Default fallback
-                          setView(null);
-                          setShowStudyModeSelector(true);
-                        }
-                      }}
-                    />
-                  </>
+                {view === "anki" && (
+                  <AnkiView
+                    notes={folderNotes}
+                    folders={folders}
+                    title={currentStudySession ? currentStudySession.folderName : (folders.find(f => f.id === activeFolder)?.name || "Folder")}
+                    onUpdateNote={updateNoteQuietly}
+                  />
                 )}
 
                 {view === "quiz" && (

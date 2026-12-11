@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
+import AnkiSettings from '@/components/anki-settings';
 
 // @ts-ignore
 const isElectron = typeof window !== 'undefined' && window?.electronAPI;
@@ -314,6 +315,7 @@ export default function SettingsDialog({
           )}
           {activeTab === 'general' && (
             <div className="pt-2 border-t border-border">
+              <AnkiSettings />
               <div className="rounded-lg border border-border bg-card/60 p-4 shadow-sm">
                 <div className="font-medium text-sm mb-2">Library</div>
                 <div className="flex gap-2">

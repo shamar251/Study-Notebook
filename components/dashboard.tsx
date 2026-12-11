@@ -19,7 +19,7 @@ interface DashboardProps {
   notes: Note[]
   folders: Folder[]
   onOpenNote: (note: Note) => void
-  onStudyNote: (noteOrFolderId: Note | Note[] | string, mode: "flashcards" | "quiz") => void
+  onStudyNote: (noteOrFolderId: Note | Note[] | string, mode: "anki" | "quiz") => void
   onCreateNote: () => void
   onCreateFolder: (name: string, parentId: string | null, description?: string) => void
 }
@@ -304,7 +304,7 @@ export default function Dashboard({ notes, folders, onOpenNote, onStudyNote, onC
                       <Edit className="w-5 h-5 mr-1" /> Edit
                     </Button>
                     <div className="flex gap-2">
-                      <Button variant="ghost" size="sm" className="flex items-center gap-1" onClick={() => onStudyNote(item, "flashcards")}>
+                      <Button variant="ghost" size="sm" className="flex items-center gap-1" onClick={() => onStudyNote(item, "anki")}>
                         <Layers className="w-5 h-5 mr-1" /> Cards
                       </Button>
                       <Button variant="ghost" size="sm" className="flex items-center gap-1" onClick={() => onStudyNote(item, "quiz")}>
