@@ -24,6 +24,9 @@ mac:
   icon: assets/Sophia.png
   category: public.app-category.education
   artifactName: Sophia-Mac-${arch}.${ext}
+  identity: "-"        # ad-hoc signature (no Apple account); avoids the "damaged" error for most users
+  hardenedRuntime: false
+  gatekeeperAssess: false
   target:
     - target: dmg
       arch: [arm64, x64]
