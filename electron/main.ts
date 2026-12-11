@@ -7,7 +7,7 @@ const serve = require("electron-serve")
 // Determine if we're in development or production
 const isDev = process.env.NODE_ENV === "development"
 console.log("Running in", isDev ? "development" : "production", "mode")
-const appServe = !isDev ? serve({ directory: "out" }) : null
+const appServe = !isDev ? serve({ directory: ".next-build" }) : null
 
 // Keep a global reference of the window object to avoid garbage collection
 let mainWindow: BrowserWindow | null = null
