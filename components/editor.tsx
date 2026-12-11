@@ -187,7 +187,8 @@ export default function Editor({ note, updateNote, targetBlockId }: EditorProps)
           });
           setDirtyBlockIds(new Set()); // Clear dirty after successful upsert
         } catch (err) {
-          console.error('Failed to embed/upsert note:', err);
+          // Embedding is best-effort (needs the local embedding service); don't surface it as an app error.
+          console.warn('Skipped embedding for note (embedding service unavailable):', err instanceof Error ? err.message : err);
         }
       }
     }, 1000);
