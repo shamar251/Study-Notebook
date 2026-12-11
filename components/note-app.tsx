@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Plus, Search, Settings, BookOpen, Brain, Save, FolderOpen, Trash2, MoreHorizontal, ArrowLeft, List } from "lucide-react"
+import { Plus, Search, Settings, BookOpen, Brain, Save, FolderOpen, Trash2, MoreHorizontal, ArrowLeft } from "lucide-react"
 import { useNotes, useFolders, addNote, updateNote, deleteNote, addFolder, updateFolder, deleteFolder, searchNotes, getAllChildFolderIds } from "@/hooks/use-db"
 import { initializeDatabase, db, getNextOrder, recordOperation, reorderItems, updateFolderPath, type Note as DBNote, type Folder as DBFolder, moveToTrash, restoreFromTrash, permanentDelete, toggleFavorite, type Block } from "@/lib/db"
 import Sidebar from "@/components/sidebar"
@@ -29,9 +29,6 @@ import { DndProvider } from 'react-dnd'
 import { HTML5Backend } from 'react-dnd-html5-backend'
 import NoteDashboard from "@/components/note-dashboard";
 import SemanticFolderAgents from "@/components/semantic-folder-agents"
-import ReviewPage from "@/components/review-page"
-import NoteTasksTab from "@/components/note-tasks-tab"
-import TaskTab from "@/components/task-tab"
 
 export type Note = DBNote
 
@@ -44,7 +41,7 @@ export default function NoteApp() {
   const [activeNote, setActiveNote] = useState<Note | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFolder, setActiveFolder] = useState<string | null>(null);
-  const [view, setView] = useState<"editor" | "flashcards" | "quiz" | "test" | "view" | "semantic-agents" | "review" | "note-tasks" | "tasks" | null>(null);
+  const [view, setView] = useState<"editor" | "flashcards" | "quiz" | "test" | "view" | "dashboard" | "semantic-agents" | null>(null);
   const [showStudyModeSelector, setShowStudyModeSelector] = useState(false);
   const [folderNotes, setFolderNotes] = useState<Note[]>([])
   const { theme, setTheme } = useTheme();
@@ -52,16 +49,13 @@ export default function NoteApp() {
   const [testTarget, setTestTarget] = useState<{ type: 'note' | 'folder'; note?: Note; folderId?: string } | null>(null)
   const [quizTarget, setQuizTarget] = useState<{ type: 'note' | 'folder'; note?: Note; folderId?: string } | null>(null)
   const [currentStudySession, setCurrentStudySession] = useState<{
-    studyItems: any[];
     folderName: string;
-    context: 'note' | 'folder' | 'review';
-    returnTo?: string;
+    context: 'note' | 'folder';
   } | null>(null)
   const [noteTestSession, setNoteTestSession] = useState<any>(null);
   const [isElectron, setIsElectron] = useState(false);
   const [currentFilePath, setCurrentFilePath] = useState<string | null>(null);
   const [targetBlockId, setTargetBlockId] = useState<string | null>(null);
-  const [reviewRefreshTrigger, setReviewRefreshTrigger] = useState(0);
 
   useEffect(() => {
     // Initialize database with default data if empty
@@ -374,7 +368,7 @@ export default function NoteApp() {
     // This prevents the infinite update loop
   }
 
-  const selectStudyMode = (mode: "flashcards" | "quiz" | "test" | "review", note?: Note, subfolderId?: string) => {
+  const selectStudyMode = (mode: "flashcards" | "quiz" | "test", note?: Note, subfolderId?: string) => {
     if (note) {
       setActiveNote(note);
       setView(mode);
@@ -395,15 +389,9 @@ export default function NoteApp() {
         // Create a study session for this folder
         const folderName = folders.find(f => f.id === subfolderId)?.name || "Study";
 
-        // Determine context based on current view
-        const context = view === 'review' ? 'review' : 'folder';
-        const returnTo = view === 'review' ? 'review' : 'folder';
-
         setCurrentStudySession({
-          studyItems: [], // Not used for rendering, just for context
           folderName,
-          context,
-          returnTo
+          context: 'folder'
         });
       }
 
@@ -846,12 +834,6 @@ export default function NoteApp() {
     await updateNoteHandler(updatedNote);
   };
 
-  const handleNavigateToBlock = (blockId: string) => {
-    setTargetBlockId(blockId);
-    // Clear the target after a short delay to allow the editor to process it
-    setTimeout(() => setTargetBlockId(null), 1000);
-  };
-
   // Handler for Test tab/button
   const handleTestTab = () => {
     if (activeNote) {
@@ -881,72 +863,9 @@ export default function NoteApp() {
     fetchTestSession();
   }, [activeNote]);
 
-  const handleStartReview = async (studyItems: any[], folderName: string) => {
-    console.log('🔄 handleStartReview called with:', { studyItems, folderName, studyItemsCount: studyItems.length });
-    console.log('🔄 handleStartReview study items details:', studyItems.map(item => ({
-      id: item.id,
-      type: item.type,
-      noteTitle: item.note?.title,
-      folderId: item.folderId,
-      blockContent: item.block?.content?.substring(0, 50)
-    })));
-
-    // Store the study session data
-    setCurrentStudySession({
-      studyItems,
-      folderName,
-      context: 'review',
-      returnTo: 'review'
-    });
-
-    // Set the view to flashcards
-    setView('flashcards');
-    setActiveNote(null);
-    setShowStudyModeSelector(false);
-    setTestTarget(null);
-    setQuizTarget(null);
-
-    // Also clear activeFolder to ensure proper rendering
-    setActiveFolder(null);
-
-    // If we're studying a specific folder (not "All Folders"), set the activeFolder and update folderNotes
-    if (folderName !== "All Folders" && studyItems.length > 0) {
-      const firstStudyItem = studyItems[0];
-      if (firstStudyItem && firstStudyItem.folderId) {
-        setActiveFolder(firstStudyItem.folderId);
-        console.log('🔄 handleStartReview: Set activeFolder to:', firstStudyItem.folderId);
-
-        // Update folderNotes for this folder
-        const notesInFolder = notes.filter(note => {
-          const isInFolder = note.folderId === firstStudyItem.folderId;
-          const isInSubfolder = folders.some(folder =>
-            folder.parentId === firstStudyItem.folderId && note.folderId === folder.id
-          );
-          return isInFolder || isInSubfolder;
-        });
-        setFolderNotes(notesInFolder);
-        console.log('🔄 handleStartReview: Updated folderNotes with', notesInFolder.length, 'notes');
-        console.log('🔄 handleStartReview: FolderNotes details:', notesInFolder.map(n => ({ id: n.id, title: n.title, blocksCount: n.blocks.length })));
-      }
-    } else if (folderName === "All Folders") {
-      // For "All Folders", set folderNotes to all notes
-      setFolderNotes(notes);
-      console.log('🔄 handleStartReview: Set folderNotes to all notes:', notes.length);
-    }
-
-    console.log('🔄 handleStartReview: Final state transition:', {
-      view: 'flashcards',
-      activeNote: null,
-      showStudyModeSelector: false,
-      currentStudySession: { studyItemsCount: studyItems.length, folderName },
-      activeFolder: folderName !== "All Folders" && studyItems.length > 0 ? studyItems[0]?.folderId : null,
-      folderNotesCount: folderName === "All Folders" ? notes.length : (studyItems.length > 0 ? notes.filter(n => n.folderId === studyItems[0]?.folderId).length : 0)
-    });
-  };
-
   return (
     <DndProvider backend={HTML5Backend}>
-      <div className={`flex h-screen ${view === 'review' ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+      <div className="flex h-screen overflow-hidden">
         <Sidebar
           folders={folders}
           notes={filteredNotes}
@@ -978,10 +897,8 @@ export default function NoteApp() {
           permanentDeleteItem={handlePermanentDelete}
           toggleFavorite={handleToggleFavorite}
           onSemanticAgentsClick={() => { setView('semantic-agents'); setActiveNote(null); setShowStudyModeSelector(false); }}
-          onReviewClick={() => { setView('review'); setActiveNote(null); setShowStudyModeSelector(false); }}
-          onTasksClick={() => { setView('tasks'); setActiveNote(null); setShowStudyModeSelector(false); }}
         />
-        <main className={`flex-1 flex flex-col ${view === 'review' ? 'overflow-y-auto' : 'overflow-hidden'}`}>
+        <main className="flex-1 flex flex-col overflow-hidden">
           {activeNote && !showStudyModeSelector && (
             <div className="flex-1 flex flex-col overflow-hidden">
               <Tabs
@@ -1000,9 +917,6 @@ export default function NoteApp() {
                     <TabsTrigger value="flashcards">Flashcards</TabsTrigger>
                     <TabsTrigger value="quiz" onClick={handleQuizTab} disabled={!activeNote}>Quiz</TabsTrigger>
                     <TabsTrigger value="test" onClick={handleTestTab} disabled={!activeNote}>Test</TabsTrigger>
-                    <TabsTrigger value="note-tasks" disabled={!activeNote} title="Tasks">
-                      <List className="w-5 h-5" />
-                    </TabsTrigger>
                   </TabsList>
                   <div className="flex items-center">
                     <DropdownMenu>
@@ -1047,8 +961,6 @@ export default function NoteApp() {
                     note={activeNote}
                     onComplete={() => {
                       updateStudyStats(activeNote.id, "flashcards");
-                      // Trigger review page refresh
-                      setReviewRefreshTrigger(prev => prev + 1);
                     }}
                   />
                 </TabsContent>
@@ -1059,14 +971,6 @@ export default function NoteApp() {
                     onComplete={(noteId, score, total) =>
                       updateStudyStats(noteId, "quiz", undefined, score, total)
                     }
-                  />
-                </TabsContent>
-
-                <TabsContent value="note-tasks" className="flex-1 p-0 m-0 h-full overflow-hidden">
-                  <NoteTasksTab
-                    note={activeNote}
-                    onUpdateNote={updateNoteHandler}
-                    onNavigateToBlock={handleNavigateToBlock}
                   />
                 </TabsContent>
 
@@ -1110,10 +1014,6 @@ export default function NoteApp() {
                   )}
                 </TabsContent>
 
-
-                <TabsContent value="review" className="flex-1 p-0 m-0 h-full overflow-hidden">
-                  <ReviewPage folderId={activeNote.folderId} onStartReview={handleStartReview} refreshTrigger={reviewRefreshTrigger} />
-                </TabsContent>
 
                 <TabsContent value="view" className="flex-1 p-0 m-0 h-full overflow-hidden">
                   <div className="flex items-center gap-2 p-2 ml-2">
@@ -1166,10 +1066,7 @@ export default function NoteApp() {
                       size="sm"
                       onClick={() => {
                         // Handle navigation based on study context
-                        if (currentStudySession?.context === 'review') {
-                          setView('review');
-                          setCurrentStudySession(null);
-                        } else if (currentStudySession?.context === 'folder') {
+                        if (currentStudySession?.context === 'folder') {
                           setView(null);
                           setShowStudyModeSelector(true);
                           setCurrentStudySession(null);
@@ -1182,7 +1079,7 @@ export default function NoteApp() {
                       }}
                     >
                       <ArrowLeft className="w-4 h-4 mr-2" />
-                      {currentStudySession?.context === 'review' ? 'Back to Review Page' : 'Back to Folder'}
+                      Back to Folder
                     </Button>
                     {/* <span className="text-sm font-medium">
                     {view === "flashcards" && "Flashcards"}
@@ -1205,19 +1102,12 @@ export default function NoteApp() {
                     <FlashcardView
                       notes={folderNotes}
                       folderName={currentStudySession ? currentStudySession.folderName : (folders.find(f => f.id === activeFolder)?.name || "Study")}
-                      studyItems={currentStudySession?.studyItems}
                       onComplete={() => {
                         // Handle completion for folder-level flashcards
                         console.log("Folder flashcards completed");
 
-                        // Trigger review page refresh
-                        setReviewRefreshTrigger(prev => prev + 1);
-
                         // Handle navigation based on study context
-                        if (currentStudySession?.context === 'review') {
-                          setView('review');
-                          setCurrentStudySession(null);
-                        } else if (currentStudySession?.context === 'folder') {
+                        if (currentStudySession?.context === 'folder') {
                           setView(null);
                           setShowStudyModeSelector(true);
                           setCurrentStudySession(null);
@@ -1262,9 +1152,6 @@ export default function NoteApp() {
                   />
                 )}
 
-                {view === "review" && (
-                  <ReviewPage folderId={activeFolder || undefined} onStartReview={handleStartReview} onSelectMode={selectStudyMode} refreshTrigger={reviewRefreshTrigger} />
-                )}
               </div>
             )}
 
@@ -1303,25 +1190,6 @@ export default function NoteApp() {
             <SemanticFolderAgents />
           )}
 
-          {view === 'tasks' && (
-            <TaskTab
-              notes={notes}
-              folders={folders}
-              onNoteClick={openNote}
-              onUpdateNote={updateNoteHandler}
-              onNavigateToBlock={handleNavigateToBlock}
-            />
-          )}
-
-
-          {view === 'review' && activeNote && (
-            <ReviewPage folderId={activeNote.folderId} onStartReview={handleStartReview} onSelectMode={selectStudyMode} refreshTrigger={reviewRefreshTrigger} />
-          )}
-
-          {/* Show ReviewPage when view is 'review' regardless of other state */}
-          {view === 'review' && !activeNote && (
-            <ReviewPage folderId={activeFolder || undefined} onStartReview={handleStartReview} onSelectMode={selectStudyMode} refreshTrigger={reviewRefreshTrigger} />
-          )}
         </main>
       </div>
     </DndProvider>

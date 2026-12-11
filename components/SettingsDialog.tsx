@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Button } from '@/components/ui/button';
-import { supabase } from '../lib/supabaseClient';
 
 // @ts-ignore
 const isElectron = typeof window !== 'undefined' && window?.electronAPI;
@@ -25,12 +24,6 @@ export default function SettingsDialog({
   onImport,
   onExport,
 }: SettingsDialogProps) {
-  const [user, setUser] = useState<any>(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [ollamaEnabled, setOllamaEnabled] = useState<boolean>(true);
   const [llmModels, setLlmModels] = useState<string[]>([
     'deepseek-llm:7b',
@@ -54,16 +47,6 @@ export default function SettingsDialog({
   const [testHybridHighThreshold, setTestHybridHighThreshold] = useState<number>(0.9);
   const [testLLMChance, setTestLLMChance] = useState<number>(0.5);
   const [activeTab, setActiveTab] = useState<'general' | 'grading'>('general');
-
-  useEffect(() => {
-    const session = supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
-    });
-    return () => {
-      listener.subscription.unsubscribe();
-    };
-  }, []);
 
   useEffect(() => {
     const stored = localStorage.getItem('ollamaEnabled');
@@ -108,24 +91,6 @@ export default function SettingsDialog({
     if (storedTestHigh) setTestHybridHighThreshold(Number(storedTestHigh));
     if (storedTestLLMChance) setTestLLMChance(Number(storedTestLLMChance));
   }, []);
-
-  const handleAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    if (authMode === 'login') {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) setError(error.message);
-    } else {
-      const { error } = await supabase.auth.signUp({ email, password });
-      if (error) setError(error.message);
-    }
-    setLoading(false);
-  };
-
-  const handleSignOut = async () => {
-    await supabase.auth.signOut();
-  };
 
   const handleToggleOllama = async () => {
     const newValue = !ollamaEnabled;
@@ -358,60 +323,6 @@ export default function SettingsDialog({
               </div>
             </div>
           )}
-        </div>
-        {/* Account Section */}
-        <div className="pt-2 border-t border-border">
-          <div className="rounded-lg border border-border bg-card/60 p-4 shadow-sm">
-            <div className="font-medium text-sm mb-2">Your account</div>
-            {user ? (
-              <div className="flex items-center justify-between">
-                <div className="text-sm">Logged in as <span className="font-medium">{user.email}</span></div>
-                <Button size="sm" onClick={handleSignOut}>Log out</Button>
-              </div>
-            ) : (
-              <>
-                <div className="text-sm mb-2 text-muted-foreground">You're not logged in right now. An account is only needed for cloud features.</div>
-                <form onSubmit={handleAuth} className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-2">
-                  <input
-                    type="email"
-                    placeholder="Email"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    className="border border-input rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring w-full sm:w-48"
-                    required
-                  />
-                  <input
-                    type="password"
-                    placeholder="Password"
-                    value={password}
-                    onChange={e => setPassword(e.target.value)}
-                    className="border border-input rounded-md px-3 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-ring w-full sm:w-48"
-                    required
-                  />
-                  <div className="flex gap-2 mt-1 sm:mt-0">
-                    <Button
-                      type="submit"
-                      size="sm"
-                      className={authMode === 'signup' ? 'bg-primary text-primary-foreground' : ''}
-                      disabled={loading}
-                    >
-                      {authMode === 'login' ? 'Log in' : 'Sign up'}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={authMode === 'login' ? 'default' : 'outline'}
-                      className={authMode === 'login' ? 'bg-primary text-primary-foreground' : ''}
-                      onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
-                    >
-                      {authMode === 'login' ? 'Sign up' : 'Log in'}
-                    </Button>
-                  </div>
-                </form>
-                {error && <div className="text-xs text-destructive mt-1">{error}</div>}
-              </>
-            )}
-          </div>
         </div>
         <DialogFooter />
       </DialogContent>

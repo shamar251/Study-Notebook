@@ -18,7 +18,6 @@ import { CSS } from '@dnd-kit/utilities';
 import { db } from "@/lib/db"
 import { BlockConnectionManager } from "@/lib/block-connections"
 import { generateQuizQuestions } from '@/lib/question-generator'
-import { SpacedRepetitionService } from '@/lib/spaced-repetition'
 
 interface QuizViewProps {
   note?: Note
@@ -261,8 +260,6 @@ export default function QuizView({ note, notes, folderName, onComplete }: QuizVi
       setIsAnswered(true);
       if ('answer' in q && typeof q.answer === 'string' && selectedAnswer === q.answer) {
         setScore(score + 1);
-        // Create study item for correct answers
-        await createStudyItemFromQuestion(q);
       }
       return;
     }
@@ -290,8 +287,6 @@ export default function QuizView({ note, notes, folderName, onComplete }: QuizVi
       // Fallback: exact match
       if (userAnswer && userAnswer.trim().toLowerCase() === String(correctAnswer).trim().toLowerCase()) {
         setScore(s => s + 1);
-        // Create study item for correct answers
-        await createStudyItemFromQuestion(q);
       }
       return;
     }
@@ -316,14 +311,10 @@ export default function QuizView({ note, notes, folderName, onComplete }: QuizVi
         if (res.decision === 'correct') {
           setScore(s => s + 1);
           setOpenEndedDecision('correct');
-          // Create study item for correct answers
-          await createStudyItemFromQuestion(q);
         }
         else if (res.decision === 'partial') {
           setScore(s => s + partialCreditWeight);
           setOpenEndedDecision('partial');
-          // Create study item for partial answers too
-          await createStudyItemFromQuestion(q);
         }
         else { setOpenEndedDecision('incorrect'); }
         // In future: handle partial credit UI if needed
@@ -333,8 +324,6 @@ export default function QuizView({ note, notes, folderName, onComplete }: QuizVi
         // Fallback to exact match on error
         if (userAnswer && userAnswer.trim().toLowerCase() === String(correctAnswer).trim().toLowerCase()) {
           setScore(s => s + 1); setOpenEndedDecision('correct');
-          // Create study item for correct answers
-          await createStudyItemFromQuestion(q);
         } else {
           setOpenEndedDecision('incorrect');
         }
@@ -344,46 +333,11 @@ export default function QuizView({ note, notes, folderName, onComplete }: QuizVi
       console.error('[QUIZ] grade threw', e);
       if (userAnswer && userAnswer.trim().toLowerCase() === String(correctAnswer).trim().toLowerCase()) {
         setScore(s => s + 1); setOpenEndedDecision('correct');
-        // Create study item for correct answers
-        await createStudyItemFromQuestion(q);
       } else {
         setOpenEndedDecision('incorrect');
       }
     } finally {
       if (hybridJudgingEnabled) setIsJudging(false);
-    }
-  }
-
-  const createStudyItemFromQuestion = async (question: AnyQuizQuestion) => {
-    try {
-      // Get the note for this question
-      const currentNote = notes?.find(n => n.id === question.noteId) || note;
-      if (!currentNote) return;
-
-      // Find the corresponding block
-      let block;
-      if ('type' in question && question.type === 'sequence') {
-        // For sequence questions, find the first WHO block
-        block = currentNote.blocks.find((b: any) => b.type === 'who' && b.content === question.question);
-      } else {
-        // For other questions, find the block that matches the question
-        block = currentNote.blocks.find((b: any) =>
-          (b.type === 'who' && b.content === question.question) ||
-          (b.type === 'what' && b.content === question.answer)
-        );
-      }
-
-      if (block) {
-        // Check if study item already exists
-        const existingItems = await SpacedRepetitionService.getStudyItems(currentNote.id);
-        const exists = existingItems.some(item => item.blockId === block.id);
-
-        if (!exists) {
-          await SpacedRepetitionService.createStudyItemsFromBlocks([block], currentNote);
-        }
-      }
-    } catch (error) {
-      console.error('Error creating study item:', error);
     }
   }
 

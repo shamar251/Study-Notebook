@@ -17,7 +17,7 @@ The function names `searchQdrant` and `upsertQdrantVector` are left over from an
 
 ## Study features
 
-- Spaced-repetition flashcards scheduled with FSRS (`ts-fsrs`) and a review page.
+- Flashcards are generated from linked blocks; spaced repetition is handled by Anki (sync coming in a later phase).
 - Quiz and test generation with distractor generation (`lib/question-generator.ts`, `lib/distractor-generator.ts`).
 - Notes and study data are stored locally in IndexedDB through Dexie.
 
