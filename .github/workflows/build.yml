@@ -35,7 +35,12 @@ jobs:
         if: runner.os == 'macOS'
       - run: npx electron-builder ${{ matrix.flag }} --publish never
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false   # unsigned builds; remove once you have signing certificates
+          # macOS signing and notarization (repository secrets; leave unset to build unsigned)
+          CSC_LINK: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_P12_BASE64 || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_PASSWORD || '' }}
+          APPLE_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_TEAM_ID || '' }}
       - uses: actions/upload-artifact@v4
         with:
           name: sophia-${{ matrix.os }}
