@@ -85,13 +85,6 @@
     font-family: var(--font-app), 'Segoe UI', Arial, sans-serif;
   }
 
-  h1,
-  h2,
-  h3 {
-    font-family: var(--font-heading), Georgia, serif;
-    font-variation-settings: "SOFT" 100, "WONK" 0;
-  }
-
   /* Performance optimizations for smooth scrolling */
   html {
     scroll-behavior: smooth;
