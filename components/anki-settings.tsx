@@ -5,11 +5,15 @@ import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { AnkiConnect, checkAnki, type AnkiStatus } from "@/lib/anki/ankiconnect"
 import { loadAnkiSettings, saveAnkiSettings, type AnkiSettings } from "@/lib/anki/settings"
+import { syncNotes } from "@/lib/anki/service"
+import { db } from "@/lib/db"
 
 export default function AnkiSettings() {
   const [settings, setSettings] = useState<AnkiSettings>(() => loadAnkiSettings())
   const [status, setStatus] = useState<AnkiStatus | null>(null)
   const [testing, setTesting] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [syncResult, setSyncResult] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     setSettings(loadAnkiSettings())
@@ -21,8 +25,30 @@ export default function AnkiSettings() {
     saveAnkiSettings(next)
   }
 
+  const syncAll = async () => {
+    setSyncing(true)
+    setStatus(null)
+    setSyncResult(null)
+    try {
+      const notes = (await db.notes.toArray()).filter(n => !n.deletedAt)
+      const folders = await db.folders.toArray()
+      const r = await syncNotes(notes, folders, loadAnkiSettings())
+      const counts = `${r.added} added, ${r.updated + r.moved + r.restored} updated, ${r.deleted + r.orphaned} removed, ${r.unchanged} unchanged`
+      setSyncResult(
+        r.errors.length === 0
+          ? { ok: true, text: `Synced ${notes.length} ${notes.length === 1 ? "note" : "notes"}: ${counts}.` }
+          : { ok: false, text: `${counts}. ${r.errors.length} failed: ${r.errors[0]}` }
+      )
+    } catch (e) {
+      setSyncResult({ ok: false, text: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   const test = async () => {
     setTesting(true)
+    setSyncResult(null)
     setStatus(await checkAnki(new AnkiConnect()))
     setTesting(false)
   }
@@ -68,15 +94,24 @@ export default function AnkiSettings() {
         </select>
       </div>
 
-      <div className="flex items-center gap-3 pt-1">
-        <Button size="sm" variant="outline" onClick={test} disabled={testing}>
-          {testing ? "Checking…" : "Test connection"}
-        </Button>
-        {status && (
-          <span className={`text-xs ${status.connected ? "text-green-600" : "text-destructive"}`}>
-            {status.connected ? `Connected (AnkiConnect v${status.version})` : status.error}
-          </span>
-        )}
+      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        <div role="status" className="min-w-0 text-xs">
+          {syncResult ? (
+            <span className={syncResult.ok ? "text-green-600" : "text-muted-foreground"}>{syncResult.text}</span>
+          ) : status ? (
+            <span className={status.connected ? "text-green-600" : "text-muted-foreground"}>
+              {status.connected ? `Connected (AnkiConnect v${status.version})` : status.error}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button size="sm" variant="outline" onClick={test} disabled={testing}>
+            {testing ? "Checking…" : "Test connection"}
+          </Button>
+          <Button size="sm" onClick={syncAll} disabled={syncing}>
+            {syncing ? "Syncing…" : "Sync all notes"}
+          </Button>
+        </div>
       </div>
     </div>
   )
