@@ -3,9 +3,10 @@ import "@/app/globals.css"
 import { Toaster } from "@/components/ui/toaster"
 import { ThemeProvider } from "@/components/theme-provider"
 import type { Metadata } from "next"
-import { IBM_Plex_Sans } from "next/font/google"
+import { Fraunces, Nunito } from "next/font/google"
 
-const appFont = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-app", display: "swap" })
+const appFont = Nunito({ subsets: ["latin"], variable: "--font-app", display: "swap" })
+const headingFont = Fraunces({ subsets: ["latin"], axes: ["SOFT", "WONK", "opsz"], variable: "--font-heading", display: "swap" })
 
 export default function RootLayout({
   children,
@@ -14,7 +15,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={appFont.variable}>
+      <body className={`${appFont.variable} ${headingFont.variable}`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

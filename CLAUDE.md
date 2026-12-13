@@ -23,7 +23,7 @@ Done: removed Review page, Tasks tabs, FSRS (`ts-fsrs`) and Supabase; Dexie v8 d
 ## Layout
 - Tabs per note: **Canvas** (`components/block-visualizer/BlockCanvas.tsx`, react-flow-renderer v10), **Editor**, **Anki**. Canvas positions/sizes live in `block.data` (`x`, `y`, `w`, `h`); link labels in `block.data.linkLabels[targetId]` on the source block. Untyped "Idea" blocks are `type:"note"` with `data.untyped=true`.
 - Sidebar (`components/sidebar.tsx`): left rail (collapse arrow, Trash, Settings), a `+` menu and search, then the folder tree with loose notes under it. Ctrl+B collapses it.
-- Font is IBM Plex Sans via `next/font` (`--font-app`). Dark mode is the `dark` class on `<html>`, so use `.dark` selectors, not `body.dark`.
+- Fonts via `next/font`: Nunito for UI and body (`--font-app`), Fraunces with `SOFT` 100 for h1-h3 (`--font-heading`). Dark mode is the `dark` class on `<html>`, so use `.dark` selectors, not `body.dark`.
 
 ## Gotchas
 - `lib/db.js` is a leftover duplicate of `lib/db.ts`; Electron main no longer loads it. `postbuild` still copies `lib/` into `electron/dist/lib`. Remove both only after testing the Electron build.
