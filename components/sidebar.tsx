@@ -740,7 +740,7 @@ export default function Sidebar({
                 <button
                   className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer hover:bg-accent/20 text-muted-foreground"
                   title="Trash (right-click to empty)"
-                  onClick={() => { setNavSection('trash'); setCollapsed(false) }}
+                  onClick={() => { setNavSection(navSection === 'trash' && !collapsed ? 'notes' : 'trash'); setCollapsed(false) }}
                 >
                   <Trash2 className="w-5 h-5" strokeWidth={1.5} />
                 </button>
