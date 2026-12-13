@@ -7,6 +7,8 @@ import { AnkiConnect, checkAnki, type AnkiStatus } from "@/lib/anki/ankiconnect"
 import { loadAnkiSettings, saveAnkiSettings, type AnkiSettings } from "@/lib/anki/settings"
 import { syncNotes } from "@/lib/anki/service"
 import { db } from "@/lib/db"
+import { removeEmptyDecks } from "@/lib/anki/sync"
+import { sanitizeDeckPart } from "@/lib/anki/deck"
 
 export default function AnkiSettings() {
   const [settings, setSettings] = useState<AnkiSettings>(() => loadAnkiSettings())
@@ -32,8 +34,12 @@ export default function AnkiSettings() {
     try {
       const notes = (await db.notes.toArray()).filter(n => !n.deletedAt)
       const folders = await db.folders.toArray()
-      const r = await syncNotes(notes, folders, loadAnkiSettings())
-      const counts = `${r.added} added, ${r.updated + r.moved + r.restored} updated, ${r.deleted + r.orphaned} removed, ${r.unchanged} unchanged`
+      const current = loadAnkiSettings()
+      const client = new AnkiConnect()
+      const r = await syncNotes(notes, folders, current, client)
+      const emptied = await removeEmptyDecks(client, sanitizeDeckPart(current.rootDeck))
+      const counts = `${r.added} added, ${r.updated + r.moved + r.restored} updated, ${r.deleted + r.orphaned} removed, ${r.unchanged} unchanged` +
+        (emptied ? `, ${emptied} empty ${emptied === 1 ? "deck" : "decks"} removed` : "")
       setSyncResult(
         r.errors.length === 0
           ? { ok: true, text: `Synced ${notes.length} ${notes.length === 1 ? "note" : "notes"}: ${counts}.` }

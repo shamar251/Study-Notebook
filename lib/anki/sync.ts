@@ -294,3 +294,24 @@ export async function syncCards(
   }
   return applyPlan(client, plan);
 }
+
+/**
+ * Delete decks below `root` that hold no cards, such as those left behind when a folder is renamed,
+ * moved or deleted. A deck with a card anywhere inside it is kept, and so is the root itself.
+ */
+export async function removeEmptyDecks(client: AnkiConnect, root: string): Promise<number> {
+  const decks = (await client.deckNames())
+    .filter(name => name.startsWith(`${root}::`))
+    .sort((a, b) => a.split('::').length - b.split('::').length);
+  const removed = new Set<string>();
+  for (const deck of decks) {
+    if (removed.has(deck)) continue;
+    // In Anki's search, these characters are special even inside quotes.
+    const escaped = deck.replace(/[\\"*_]/g, '\\$&');
+    // A deck search also matches cards in its subdecks.
+    if ((await client.findCards(`deck:"${escaped}"`)).length > 0) continue;
+    await client.deleteDecks([deck]);
+    decks.filter(d => d === deck || d.startsWith(`${deck}::`)).forEach(d => removed.add(d));
+  }
+  return removed.size;
+}

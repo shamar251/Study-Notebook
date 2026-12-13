@@ -90,6 +90,13 @@ export class AnkiConnect {
   createDeck(deck: string) {
     return this.invoke<number>('createDeck', { deck });
   }
+  findCards(query: string) {
+    return this.invoke<number[]>('findCards', { query });
+  }
+  /** AnkiConnect requires cardsToo, so only call this for decks already known to hold no cards. */
+  deleteDecks(decks: string[]) {
+    return this.invoke('deleteDecks', { decks, cardsToo: true });
+  }
   modelNames() {
     return this.invoke<string[]>('modelNames');
   }
