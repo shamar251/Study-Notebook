@@ -97,9 +97,9 @@ export default function AnkiSettings() {
       <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
         <div role="status" className="min-w-0 text-xs">
           {syncResult ? (
-            <span className={syncResult.ok ? "text-green-600" : "text-destructive"}>{syncResult.text}</span>
+            <span className={syncResult.ok ? "text-green-600" : "text-muted-foreground"}>{syncResult.text}</span>
           ) : status ? (
-            <span className={status.connected ? "text-green-600" : "text-destructive"}>
+            <span className={status.connected ? "text-green-600" : "text-muted-foreground"}>
               {status.connected ? `Connected (AnkiConnect v${status.version})` : status.error}
             </span>
           ) : null}
