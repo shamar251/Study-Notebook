@@ -7,7 +7,7 @@ import { AnkiConnect, checkAnki, type AnkiStatus } from "@/lib/anki/ankiconnect"
 import { loadAnkiSettings, saveAnkiSettings, type AnkiSettings } from "@/lib/anki/settings"
 import { syncNotes } from "@/lib/anki/service"
 import { db } from "@/lib/db"
-import { removeEmptyDecks } from "@/lib/anki/sync"
+import { findStrandedNotes, removeEmptyDecks } from "@/lib/anki/sync"
 import { sanitizeDeckPart } from "@/lib/anki/deck"
 
 export default function AnkiSettings() {
@@ -31,6 +31,8 @@ export default function AnkiSettings() {
     setSyncing(true)
     setStatus(null)
     setSyncResult(null)
+    setStranded(null)
+    setConfirming(false)
     try {
       const notes = (await db.notes.toArray()).filter(n => !n.deletedAt)
       const folders = await db.folders.toArray()
@@ -38,6 +40,16 @@ export default function AnkiSettings() {
       const client = new AnkiConnect()
       const r = await syncNotes(notes, folders, current, client)
       const emptied = await removeEmptyDecks(client, sanitizeDeckPart(current.rootDeck))
+      const left = await findStrandedNotes(client, new Set(notes.map(n => n.id)))
+      if (left.length > 0) {
+        const decks = new Map<string, number>()
+        left.forEach(e => decks.set(e.deck, (decks.get(e.deck) ?? 0) + e.cardIds.length))
+        setStranded({
+          ids: left.map(e => e.ankiNoteId),
+          cards: left.reduce((sum, e) => sum + e.cardIds.length, 0),
+          decks: Array.from(decks).sort(([a], [b]) => a.localeCompare(b)),
+        })
+      }
       const counts = `${r.added} added, ${r.updated + r.moved + r.restored} updated, ${r.deleted + r.orphaned} removed, ${r.unchanged} unchanged` +
         (emptied ? `, ${emptied} empty ${emptied === 1 ? "deck" : "decks"} removed` : "")
       setSyncResult(
@@ -49,6 +61,27 @@ export default function AnkiSettings() {
       setSyncResult({ ok: false, text: e instanceof Error ? e.message : String(e) })
     } finally {
       setSyncing(false)
+    }
+  }
+
+  // Cards from deleted notes, offered for removal after a full sync.
+  const [stranded, setStranded] = useState<{ ids: number[]; cards: number; decks: [string, number][] } | null>(null)
+  const [confirming, setConfirming] = useState(false)
+
+  const deleteStranded = async () => {
+    if (!stranded) return
+    setSyncing(true)
+    try {
+      const client = new AnkiConnect()
+      await client.deleteNotes(stranded.ids)
+      const emptied = await removeEmptyDecks(client, sanitizeDeckPart(loadAnkiSettings().rootDeck))
+      setSyncResult({ ok: true, text: `Deleted ${stranded.cards} ${stranded.cards === 1 ? "card" : "cards"} and ${emptied} empty ${emptied === 1 ? "deck" : "decks"}.` })
+      setStranded(null)
+    } catch (e) {
+      setSyncResult({ ok: false, text: e instanceof Error ? e.message : String(e) })
+    } finally {
+      setSyncing(false)
+      setConfirming(false)
     }
   }
 
@@ -99,6 +132,33 @@ export default function AnkiSettings() {
           <option value="delete">Delete the card</option>
         </select>
       </div>
+
+      {stranded && (
+        <div className="rounded-md border border-border p-3 space-y-2 text-xs">
+          <div>{stranded.cards === 1 ? "1 card in Anki comes" : `${stranded.cards} cards in Anki come`} from notes that are deleted or in the trash.</div>
+          <ul className="max-h-28 overflow-auto text-muted-foreground">
+            {stranded.decks.map(([deck, count]) => (
+              <li key={deck}>{deck.split("::").join(" › ")} ({count})</li>
+            ))}
+          </ul>
+          {confirming ? (
+            <>
+              <div>
+                Deleting also erases their review history and cannot be undone. If you keep different notes on
+                another computer, its cards are in this list too.
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={() => setConfirming(false)} disabled={syncing}>Cancel</Button>
+                <Button size="sm" onClick={deleteStranded} disabled={syncing}>Delete {stranded.cards} {stranded.cards === 1 ? "card" : "cards"}</Button>
+              </div>
+            </>
+          ) : (
+            <div className="flex justify-end">
+              <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>Delete these cards…</Button>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
         <div role="status" className="min-w-0 text-xs">
