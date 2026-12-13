@@ -698,6 +698,20 @@ export default function NoteApp() {
     setFolders(await db.folders.toArray());
   };
 
+  const handleEmptyTrash = async () => {
+    const folderIds = (await db.folders.toArray()).filter(f => f.deletedAt).map(f => f.id);
+    const noteIds = (await db.notes.toArray()).filter(n => n.deletedAt).map(n => n.id);
+    // Anything not in the trash but still inside a purged folder moves to the root, so it isn't lost.
+    await db.notes.filter(n => !n.deletedAt && folderIds.includes(n.folderId)).modify({ folderId: 'root' });
+    await db.folders
+      .filter(f => !f.deletedAt && !!f.parentId && folderIds.includes(f.parentId))
+      .modify(f => { f.parentId = null; f.path = [f.id]; });
+    await db.notes.bulkDelete(noteIds);
+    await db.folders.bulkDelete(folderIds);
+    await reloadNotes();
+    setFolders(await db.folders.toArray());
+  };
+
   const handleToggleFavorite = async (itemId: string, itemType: 'folder' | 'note') => {
     await toggleFavorite(itemId, itemType);
     await reloadNotes();
@@ -777,6 +791,7 @@ export default function NoteApp() {
           restoreItem={handleRestoreItem}
           permanentDeleteItem={handlePermanentDelete}
           toggleFavorite={handleToggleFavorite}
+          emptyTrash={handleEmptyTrash}
         />
         <main className="flex-1 flex flex-col overflow-hidden">
           {activeNote && !showStudyModeSelector && (

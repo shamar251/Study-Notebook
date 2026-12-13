@@ -104,6 +104,7 @@ interface SidebarProps {
   restoreItem: (itemId: string, itemType: 'folder' | 'note') => void
   permanentDeleteItem: (itemId: string, itemType: 'folder' | 'note') => void
   toggleFavorite: (itemId: string, itemType: 'folder' | 'note') => void
+  emptyTrash: () => void
 }
 
 // Custom alphanumeric sort: numbers first, then letters (case-insensitive)
@@ -146,7 +147,9 @@ export default function Sidebar({
   restoreItem,
   permanentDeleteItem,
   toggleFavorite,
+  emptyTrash,
 }: SidebarProps) {
+  const [emptyTrashOpen, setEmptyTrashOpen] = useState(false)
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
     root: true,
   })
@@ -732,13 +735,26 @@ export default function Sidebar({
             {collapsed ? <ChevronRight className="w-5 h-5" /> : <ChevronLeft className="w-5 h-5" />}
           </button>
           <div className="flex flex-col items-center gap-1 pb-2">
-            <button
-              className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer hover:bg-accent/20 text-muted-foreground"
-              title="Trash"
-              onClick={() => { setNavSection('trash'); setCollapsed(false) }}
-            >
-              <Trash2 className="w-5 h-5" strokeWidth={1.5} />
-            </button>
+            <ContextMenu>
+              <ContextMenuTrigger asChild>
+                <button
+                  className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer hover:bg-accent/20 text-muted-foreground"
+                  title="Trash (right-click to empty)"
+                  onClick={() => { setNavSection(navSection === 'trash' && !collapsed ? 'notes' : 'trash'); setCollapsed(false) }}
+                >
+                  <Trash2 className="w-5 h-5" strokeWidth={1.5} />
+                </button>
+              </ContextMenuTrigger>
+              <ContextMenuContent className="w-48">
+                <ContextMenuItem
+                  disabled={deletedFolders.length + deletedNotes.length === 0}
+                  onClick={() => setEmptyTrashOpen(true)}
+                  className="text-destructive"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" /> Empty trash
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
             <button
               className="h-7 w-7 flex items-center justify-center rounded-md cursor-pointer hover:bg-accent/20 text-muted-foreground"
               title="Settings"
@@ -955,6 +971,26 @@ export default function Sidebar({
             </div>
           </ResizableBox>
         )}
+        <AlertDialog open={emptyTrashOpen} onOpenChange={setEmptyTrashOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Empty trash?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This permanently deletes {deletedNotes.length} {deletedNotes.length === 1 ? "note" : "notes"} and{" "}
+                {deletedFolders.length} {deletedFolders.length === 1 ? "folder" : "folders"}. It cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={emptyTrash}
+              >
+                Empty trash
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         <DragOverlay>
           {activeDragId ? (
             <div className="bg-accent/80 p-2 rounded-md shadow-lg border border-border">
