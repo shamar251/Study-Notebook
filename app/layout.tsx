@@ -3,9 +3,9 @@ import "@/app/globals.css"
 import { Toaster } from "@/components/ui/toaster"
 import { ThemeProvider } from "@/components/theme-provider"
 import type { Metadata } from "next"
-import { Nunito } from "next/font/google"
+import { Inter } from "next/font/google"
 
-const appFont = Nunito({ subsets: ["latin"], variable: "--font-app", display: "swap" })
+const appFont = Inter({ subsets: ["latin"], variable: "--font-app", display: "swap" })
 
 export default function RootLayout({
   children,
