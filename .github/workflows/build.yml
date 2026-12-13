@@ -33,14 +33,32 @@ jobs:
       # dmg-license is macOS-only; the lockfile was generated on Windows, so it is missing there.
       - run: npm install --no-save dmg-license
         if: runner.os == 'macOS'
-      - run: npx electron-builder ${{ matrix.flag }} --publish never
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: npx electron-builder --win --publish never
+      # Signs with the Developer ID and notarizes when the secrets exist; otherwise ad-hoc signs.
+      # Empty variables must stay unset: electron-builder reads an empty CSC_LINK as a file path.
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
         env:
-          # macOS signing and notarization (repository secrets; leave unset to build unsigned)
-          CSC_LINK: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_P12_BASE64 || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.MAC_CERT_PASSWORD || '' }}
-          APPLE_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_ID || '' }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.os == 'macos-latest' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
-          APPLE_TEAM_ID: ${{ matrix.os == 'macos-latest' && secrets.APPLE_TEAM_ID || '' }}
+          CERT: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          NOTARY_ID: ${{ secrets.APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          NOTARY_TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$CERT" ]; then
+            export CSC_LINK="$CERT" CSC_KEY_PASSWORD="$CERT_PASSWORD"
+            if [ -n "$NOTARY_ID" ]; then
+              export APPLE_ID="$NOTARY_ID" APPLE_APP_SPECIFIC_PASSWORD="$NOTARY_PASSWORD" APPLE_TEAM_ID="$NOTARY_TEAM"
+            fi
+            npx electron-builder --mac --publish never
+          else
+            echo "::warning::No signing certificate secret; building an ad-hoc signed, un-notarized Mac app."
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never \
+              -c.mac.identity=- -c.mac.hardenedRuntime=false -c.mac.notarize=false
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: sophia-${{ matrix.os }}
