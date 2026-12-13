@@ -48,6 +48,7 @@ export default function AnkiSettings() {
 
   const test = async () => {
     setTesting(true)
+    setSyncResult(null)
     setStatus(await checkAnki(new AnkiConnect()))
     setTesting(false)
   }
@@ -93,24 +94,25 @@ export default function AnkiSettings() {
         </select>
       </div>
 
-      <div className="flex items-center gap-3 pt-1">
-        <Button size="sm" onClick={syncAll} disabled={syncing}>
-          {syncing ? "Syncing…" : "Sync all notes"}
-        </Button>
-        <Button size="sm" variant="outline" onClick={test} disabled={testing}>
-          {testing ? "Checking…" : "Test connection"}
-        </Button>
-        {status && (
-          <span className={`text-xs ${status.connected ? "text-green-600" : "text-destructive"}`}>
-            {status.connected ? `Connected (AnkiConnect v${status.version})` : status.error}
-          </span>
-        )}
-      </div>
-      {syncResult && (
-        <div role="status" className={`text-xs ${syncResult.ok ? "text-green-600" : "text-destructive"}`}>
-          {syncResult.text}
+      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        <div role="status" className="min-w-0 text-xs">
+          {syncResult ? (
+            <span className={syncResult.ok ? "text-green-600" : "text-destructive"}>{syncResult.text}</span>
+          ) : status ? (
+            <span className={status.connected ? "text-green-600" : "text-destructive"}>
+              {status.connected ? `Connected (AnkiConnect v${status.version})` : status.error}
+            </span>
+          ) : null}
         </div>
-      )}
+        <div className="flex shrink-0 gap-2">
+          <Button size="sm" variant="outline" onClick={test} disabled={testing}>
+            {testing ? "Checking…" : "Test connection"}
+          </Button>
+          <Button size="sm" onClick={syncAll} disabled={syncing}>
+            {syncing ? "Syncing…" : "Sync all notes"}
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }
