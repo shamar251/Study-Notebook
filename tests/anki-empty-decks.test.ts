@@ -1,5 +1,5 @@
 import { AnkiConnect } from '../lib/anki/ankiconnect';
-import { removeEmptyDecks } from '../lib/anki/sync';
+import { findStrandedNotes, removeEmptyDecks } from '../lib/anki/sync';
 
 function fakeAnki(decks: Record<string, number>) {
   const deleted: string[] = [];
@@ -31,5 +31,29 @@ describe('removeEmptyDecks', () => {
     });
     await expect(removeEmptyDecks(client, 'Sophia')).resolves.toBe(3);
     expect(deleted).toEqual(['Sophia::00-Tasks', 'Sophia::Career::Old']);
+  });
+});
+
+describe('findStrandedNotes', () => {
+  const card = (id: number, noteId: string) => ({
+    noteId: id,
+    modelName: 'Sophia',
+    cards: [id],
+    tags: [],
+    fields: { SophiaId: { value: `${noteId}:${id}` }, NoteId: { value: noteId } },
+  });
+  const client = new AnkiConnect(async (action) => {
+    if (action === 'findNotes') return { result: [1, 2], error: null };
+    if (action === 'notesInfo') return { result: [card(1, 'note-live'), card(2, 'note-gone')], error: null };
+    return { result: [], error: null };
+  });
+
+  it('returns only cards whose note is gone', async () => {
+    const left = await findStrandedNotes(client, new Set(['note-live']));
+    expect(left.map(e => e.ankiNoteId)).toEqual([2]);
+  });
+
+  it('offers nothing when the library is empty', async () => {
+    await expect(findStrandedNotes(client, new Set())).resolves.toEqual([]);
   });
 });

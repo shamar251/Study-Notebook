@@ -315,3 +315,13 @@ export async function removeEmptyDecks(client: AnkiConnect, root: string): Promi
   }
   return removed.size;
 }
+
+/**
+ * Sophia cards in Anki whose note is not among `liveNoteIds` (deleted or in the trash). Sync never
+ * touches these, so they are only removed when the user asks. With no live notes at all this returns
+ * nothing: an empty library is more likely a fresh install than a wish to delete every card.
+ */
+export async function findStrandedNotes(client: AnkiConnect, liveNoteIds: Set<string>): Promise<ExistingNote[]> {
+  if (liveNoteIds.size === 0) return [];
+  return (await loadExisting(client)).filter(e => e.noteId && !liveNoteIds.has(e.noteId));
+}
