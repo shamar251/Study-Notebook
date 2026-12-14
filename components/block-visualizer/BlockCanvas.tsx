@@ -122,7 +122,7 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
       {SIDES.map(([id, position]) => (
         <Handle key={id} id={id} type="source" position={position} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
       ))}
-      <div className="flex items-center justify-between px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
+      <div className="flex items-center justify-center px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
         <span className="font-medium" style={{ color: untyped ? undefined : accent }}>{untyped ? "Idea" : block.type.toUpperCase()}</span>
       </div>
       <div className={`px-3 pb-2 pt-1 ${size.h ? "min-h-0 flex-1 overflow-auto" : ""}`}>
