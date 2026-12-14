@@ -14,6 +14,7 @@ import ReactFlow, {
   useNodesState,
   type Connection,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
   type ReactFlowInstance,
@@ -192,6 +193,26 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
 
 const nodeTypes = { block: BlockNode }
 
+const OUTWARD: Record<Position, [number, number]> = {
+  [Position.Top]: [0, -1], [Position.Right]: [1, 0], [Position.Bottom]: [0, 1], [Position.Left]: [-1, 0],
+}
+
+/** A curve with a short straight run at each end, so the arrow head sits square on the card. */
+function LinkEdge({ sourceX, sourceY, sourcePosition = Position.Bottom, targetX, targetY, targetPosition = Position.Top, style, markerEnd }: EdgeProps) {
+  const STUB = 16
+  const [sx, sy] = OUTWARD[sourcePosition], [tx, ty] = OUTWARD[targetPosition]
+  const ax = sourceX + sx * STUB, ay = sourceY + sy * STUB
+  const bx = targetX + tx * STUB, by = targetY + ty * STUB
+  // Reach half way towards the other end, never past it, so the curve has no bumps. A link that has
+  // to double back gets a wider loop instead.
+  const reach = (ahead: number) => (ahead > 0 ? ahead / 2 : Math.max(32, Math.hypot(bx - ax, by - ay) / 3))
+  const out = reach((bx - ax) * sx + (by - ay) * sy), back = reach((ax - bx) * tx + (ay - by) * ty)
+  const d = `M${sourceX},${sourceY} L${ax},${ay} C${ax + sx * out},${ay + sy * out} ${bx + tx * back},${by + ty * back} ${bx},${by} L${targetX},${targetY}`
+  return <path className="react-flow__edge-path" d={d} style={style} markerEnd={markerEnd} />
+}
+
+const edgeTypes = { link: LinkEdge }
+
 /** Rough rendered height of a node, so stacked nodes don't overlap. */
 const blockW = (b: Block): number => (b.data as any)?.w ?? NODE_W
 
@@ -305,7 +326,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   const edges = useMemo<Edge[]>(() => {
     const ids = new Set(visible.map(b => b.id))
     return visible.flatMap(b => (b.linkedBlockIds ?? []).filter(t => ids.has(t)).map(t => ({
-      id: `${b.id}->${t}`, source: b.id, target: t,
+      id: `${b.id}->${t}`, source: b.id, target: t, type: "link",
       sourceHandle: (b.data as any)?.linkSides?.[t]?.from ?? "bottom",
       targetHandle: (b.data as any)?.linkSides?.[t]?.to ?? "top",
       style: { stroke: "#6b7280", strokeWidth: EDGE_WIDTH },
@@ -409,6 +430,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onConnect={onConnect}
         onEdgesDelete={onEdgesDelete}
