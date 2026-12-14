@@ -45,6 +45,7 @@ const ACCENT: Record<string, string> = {
 
 const isUntyped = (b: Block) => !!(b.data && (b.data as any).untyped)
 const NODE_W = 220
+const EDGE_WIDTH = 2
 
 /** A connection point on each side. All are "source" handles; loose mode lets any of them receive a link. */
 const SIDES = [["top", Position.Top], ["right", Position.Right], ["bottom", Position.Bottom], ["left", Position.Left]] as const
@@ -260,7 +261,6 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   const wrapper = useRef<HTMLDivElement>(null)
   const [rf, setRf] = useState<ReactFlowInstance | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [edgeEdit, setEdgeEdit] = useState<{ source: string; target: string; x: number; y: number; text: string } | null>(null)
   const [edgeMenu, setEdgeMenu] = useState<{ source: string; target: string; x: number; y: number } | null>(null)
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeData>([])
 
@@ -308,13 +308,8 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
       id: `${b.id}->${t}`, source: b.id, target: t,
       sourceHandle: (b.data as any)?.linkSides?.[t]?.from ?? "bottom",
       targetHandle: (b.data as any)?.linkSides?.[t]?.to ?? "top",
-      style: { stroke: "#6b7280", strokeWidth: 1.5 },
+      style: { stroke: "#6b7280", strokeWidth: EDGE_WIDTH },
       markerEnd: { type: MarkerType.ArrowClosed, color: "#6b7280" },
-      label: (b.data as any)?.linkLabels?.[t] || undefined,
-      labelStyle: { fontSize: 12, fill: "#374151" },
-      labelBgStyle: { fill: "#ffffff", fillOpacity: 0.95 },
-      labelBgPadding: [6, 3] as [number, number],
-      labelBgBorderRadius: 4,
     })))
   }, [visible])
 
@@ -371,9 +366,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
     commit(pinned().map(b => {
       const gone = deleted.filter(e => e.source === b.id).map(e => e.target)
       if (!gone.length) return b
-      const labels = { ...((b.data as any)?.linkLabels ?? {}) }
-      gone.forEach(id => delete labels[id])
-      return { ...b, linkedBlockIds: (b.linkedBlockIds ?? []).filter(id => !gone.includes(id)), data: { ...(b.data ?? {}), linkLabels: labels } }
+      return { ...b, linkedBlockIds: (b.linkedBlockIds ?? []).filter(id => !gone.includes(id)) }
     }))
   }
 
@@ -388,34 +381,15 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
     commit(pinned().map(b => {
       const other = b.id === a ? z : b.id === z ? a : null
       if (!other || !b.linkedBlockIds?.includes(other)) return b
-      const labels = { ...((b.data as any)?.linkLabels ?? {}) }
       const sides = { ...((b.data as any)?.linkSides ?? {}) }
-      delete labels[other]
       delete sides[other]
-      return { ...b, linkedBlockIds: b.linkedBlockIds.filter(id => id !== other), data: { ...(b.data ?? {}), linkLabels: labels, linkSides: sides }, lastModified: new Date() }
+      return { ...b, linkedBlockIds: b.linkedBlockIds.filter(id => id !== other), data: { ...(b.data ?? {}), linkSides: sides }, lastModified: new Date() }
     }))
   }
 
   const onEdgeDoubleClick = (e: React.MouseEvent, edge: Edge) => {
     e.stopPropagation()
     unlink(edge.source, edge.target)
-  }
-
-  const editLabel = ({ source, target, x, y }: { source: string; target: string; x: number; y: number }) => {
-    setEdgeMenu(null)
-    const src = blocks.find(b => b.id === source)
-    setEdgeEdit({ source, target, x, y, text: (src?.data as any)?.linkLabels?.[target] ?? "" })
-  }
-
-  const saveEdgeLabel = () => {
-    if (!edgeEdit) return
-    const { source, target, text } = edgeEdit
-    setEdgeEdit(null)
-    patchBlock(source, b => {
-      const labels = { ...((b.data as any)?.linkLabels ?? {}) }
-      if (text.trim()) labels[target] = text.trim(); else delete labels[target]
-      return { ...b, data: { ...(b.data ?? {}), linkLabels: labels } }
-    })
   }
 
   const onNodesDelete = (deleted: Node[]) => {
@@ -448,7 +422,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         onNodeDragStop={onNodeDragStop}
         onInit={setRf}
         zoomOnDoubleClick={false}
-        connectionLineStyle={{ stroke: "#6b7280", strokeWidth: 1.5 }}
+        connectionLineStyle={{ stroke: "#6b7280", strokeWidth: EDGE_WIDTH }}
         fitView
         // Open zoomed in enough to read; a wide note is panned rather than shrunk to fit.
         fitViewOptions={{ padding: 0.15, minZoom: 1, maxZoom: 1.25 }}
@@ -477,28 +451,10 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
           className="absolute z-20 flex -translate-x-1/2 overflow-hidden rounded-md border bg-white text-xs shadow-md dark:bg-gray-900"
           style={{ left: edgeMenu.x, top: edgeMenu.y + 10 }}
         >
-          <button className="px-2.5 py-1 hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => editLabel(edgeMenu)}>
-            Label
-          </button>
-          <button className="border-l px-2.5 py-1 hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => unlink(edgeMenu.source, edgeMenu.target)}>
+          <button className="px-2.5 py-1 hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => unlink(edgeMenu.source, edgeMenu.target)}>
             Unlink
           </button>
         </div>
-      )}
-      {edgeEdit && (
-        <input
-          autoFocus
-          className="absolute z-20 w-40 rounded-md border bg-white px-2 py-1 text-sm shadow-md outline-none focus:border-gray-500 dark:bg-gray-900"
-          style={{ left: edgeEdit.x - 80, top: edgeEdit.y - 16 }}
-          placeholder="Label this link"
-          value={edgeEdit.text}
-          onChange={e => setEdgeEdit({ ...edgeEdit, text: e.target.value })}
-          onBlur={saveEdgeLabel}
-          onKeyDown={e => {
-            if (e.key === "Enter") saveEdgeLabel()
-            if (e.key === "Escape") setEdgeEdit(null)
-          }}
-        />
       )}
       {visible.length === 0 && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-gray-400">
