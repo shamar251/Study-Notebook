@@ -44,6 +44,8 @@ const ACCENT: Record<string, string> = {
 
 const isUntyped = (b: Block) => !!(b.data && (b.data as any).untyped)
 const NODE_W = 220
+/** Fitting the canvas never shrinks cards past a readable size; a large note is panned instead. */
+const FIT = { padding: 0.2, minZoom: 0.7, maxZoom: 1.25 }
 
 /** Image blocks keep the picture (a data URL or a link) in `content`; other blocks may carry one in `image`. */
 const imageSrc = (b: Block): string | null => (b.type === "image" ? b.content || null : b.image || null)
@@ -203,7 +205,7 @@ function estimateHeight(b: Block): number {
 /**
  * Positions for blocks that don't have one yet. Each connected group is a tree flowing
  * downward: parents on top, children in a horizontal row below, centred under their parent.
- * Groups sit side by side.
+ * Groups fill rows left to right and wrap, so the whole canvas stays roughly screen shaped.
  */
 function autoLayout(blocks: Block[]): Map<string, { x: number; y: number }> {
   const out = new Map<string, { x: number; y: number }>()
@@ -212,8 +214,8 @@ function autoLayout(blocks: Block[]): Map<string, { x: number; y: number }> {
   blocks.forEach(b => b.linkedBlockIds?.forEach(id => hasParent.add(id)))
   const roots = blocks.filter(b => !hasParent.has(b.id))
   const seen = new Set<string>()
-  const X_GAP = 40, Y_GAP = 70, GROUP_GAP = 100
-  let left = 0
+  const X_GAP = 40, Y_GAP = 50, GROUP_GAP = 56
+  const groups: { at: Map<string, { x: number; y: number }>; w: number; h: number }[] = []
 
   const placeGroup = (root: Block) => {
     // Spanning tree: each block hangs under the first block that reaches it.
@@ -230,7 +232,7 @@ function autoLayout(blocks: Block[]): Map<string, { x: number; y: number }> {
       children.set(id, kids)
     }
 
-    let cursor = left
+    let cursor = 0
     const xs = new Map<string, number>()
     const place = (id: string) => {
       const kids = children.get(id) ?? []
@@ -243,13 +245,24 @@ function autoLayout(blocks: Block[]): Map<string, { x: number; y: number }> {
     const levelH: number[] = []
     depthOf.forEach((d, id) => { levelH[d] = Math.max(levelH[d] ?? 0, estimateHeight(byId.get(id)!)) })
     const levelY: number[] = []
-    levelH.reduce((y, h, d) => { levelY[d] = y; return y + h + Y_GAP }, 0)
-    depthOf.forEach((d, id) => out.set(id, { x: xs.get(id)!, y: levelY[d] }))
-    left = cursor + GROUP_GAP
+    const height = levelH.reduce((y, h, d) => { levelY[d] = y; return y + h + Y_GAP }, 0) - Y_GAP
+    const at = new Map<string, { x: number; y: number }>()
+    depthOf.forEach((d, id) => at.set(id, { x: xs.get(id)!, y: levelY[d] }))
+    groups.push({ at, w: cursor - X_GAP, h: height })
   }
 
   roots.forEach(placeGroup)
-  blocks.filter(b => !seen.has(b.id)).forEach(placeGroup) // cycles with no root
+  blocks.forEach(b => { if (!seen.has(b.id)) placeGroup(b) }) // cycles with no root
+
+  const area = groups.reduce((sum, g) => sum + (g.w + GROUP_GAP) * (g.h + GROUP_GAP), 0)
+  const rowW = Math.max(Math.sqrt(area * 1.8), ...groups.map(g => g.w))
+  let left = 0, top = 0, rowH = 0
+  groups.forEach(g => {
+    if (left > 0 && left + g.w > rowW) { left = 0; top += rowH + GROUP_GAP; rowH = 0 }
+    g.at.forEach((p, id) => out.set(id, { x: left + p.x, y: top + p.y }))
+    left += g.w + GROUP_GAP
+    rowH = Math.max(rowH, g.h)
+  })
   return out
 }
 
@@ -343,7 +356,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
       const p = laid.get(b.id)
       return p ? { ...b, data: { ...(b.data ?? {}), x: p.x, y: p.y } } : b
     }))
-    setTimeout(() => rf?.fitView({ padding: 0.15 }), 150)
+    setTimeout(() => rf?.fitView(FIT), 150)
   }
 
   const onConnect = (c: Connection) => {
@@ -410,12 +423,13 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         zoomOnDoubleClick={false}
         connectionLineStyle={{ stroke: "#6b7280", strokeWidth: 1.5 }}
         fitView
+        fitViewOptions={FIT}
         minZoom={0.2}
         deleteKeyCode={["Backspace", "Delete"]}
       >
         <Background gap={20} color="#e5e7eb" />
         <Controls showInteractive={false} />
-        <MiniMap nodeColor={n => ACCENT[(n.data as BlockNodeData)?.block?.type] ?? "#9ca3af"} />
+        <MiniMap style={{ width: 130, height: 90 }} nodeColor={n => ACCENT[(n.data as BlockNodeData)?.block?.type] ?? "#9ca3af"} />
       </ReactFlow>
       <button
         className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-gray-50 dark:bg-gray-900"
@@ -426,7 +440,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
       <button
         className="absolute left-32 top-4 z-10 flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-gray-50 dark:bg-gray-900"
         onClick={tidy}
-        title="Re-arrange all blocks into tidy horizontal rows"
+        title="Re-arrange all blocks into tidy rows"
       >
         <LayoutGrid className="h-4 w-4" /> Tidy up
       </button>
