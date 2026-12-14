@@ -68,7 +68,6 @@ interface CanvasProps {
 
 interface BlockNodeData {
   block: Block
-  makesCard: boolean
   editing: boolean
   onStartEdit: (id: string) => void
   onCommit: (id: string, content: string) => void
@@ -78,7 +77,7 @@ interface BlockNodeData {
 }
 
 function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
-  const { block, makesCard, editing } = data
+  const { block, editing } = data
   const untyped = isUntyped(block)
   const accent = untyped ? "#9ca3af" : ACCENT[block.type] ?? "#9ca3af"
   const [draft, setDraft] = useState(block.content ?? "")
@@ -125,7 +124,6 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
       ))}
       <div className="flex items-center justify-between px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
         <span className="font-medium" style={{ color: untyped ? undefined : accent }}>{untyped ? "Idea" : block.type.toUpperCase()}</span>
-        {makesCard && <span className="rounded border px-1.5 text-gray-500">Anki card</span>}
       </div>
       <div className={`px-3 pb-2 pt-1 ${size.h ? "min-h-0 flex-1 overflow-auto" : ""}`}>
         {editing ? (
@@ -291,9 +289,6 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   // Rebuild nodes from the blocks whenever they change, keeping selection.
   useEffect(() => {
     const laid = autoLayout(visible)
-    const linkedTo = (b: Block, t: Block["type"][]) =>
-      visible.some(o => o.id !== b.id && t.includes(o.type) && !isUntyped(o) &&
-        ((b.linkedBlockIds ?? []).includes(o.id) || (o.linkedBlockIds ?? []).includes(b.id)))
     setNodes(prev => visible.map(b => {
       const d = b.data as any
       const pos = typeof d?.x === "number" && typeof d?.y === "number" ? { x: d.x, y: d.y } : laid.get(b.id)!
@@ -302,7 +297,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         type: "block",
         position: pos,
         selected: prev.find(n => n.id === b.id)?.selected ?? false,
-        data: { block: b, makesCard: b.type === "who" && !isUntyped(b) && linkedTo(b, ["what", "how"]), editing: editingId === b.id, ...handlers },
+        data: { block: b, editing: editingId === b.id, ...handlers },
       } as Node<BlockNodeData>
     }))
   }, [visible, editingId, handlers, setNodes])
