@@ -67,17 +67,15 @@ export function DraggableItem({
   const renderIndentation = () => {
     if (depth === 0) return null;
 
-    return (
-      <div className="absolute left-0 top-0 bottom-0 flex">
-        {Array.from({ length: depth }).map((_, index) => (
-          <div
-            key={index}
-            className="w-3 h-full border-l border-border/50"
-            style={{ marginLeft: `${index * 12}px` }}
-          />
-        ))}
-      </div>
-    );
+    // Each line sits under its ancestor's chevron, left of the text. The row itself is already
+    // indented by totalIndent, so the offset is measured back from there.
+    return Array.from({ length: depth }).map((_, index) => (
+      <div
+        key={index}
+        className="pointer-events-none absolute top-0 bottom-0 border-l border-border/50"
+        style={{ left: `${index * 12 + 16 - totalIndent}px` }}
+      />
+    ));
   };
 
   // Calculate the base indentation

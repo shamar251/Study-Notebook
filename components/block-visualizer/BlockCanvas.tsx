@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactFlow, {
   Background,
+  ConnectionMode,
   Controls,
   Handle,
   MarkerType,
@@ -13,12 +14,13 @@ import ReactFlow, {
   useNodesState,
   type Connection,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
   type ReactFlowInstance,
 } from "react-flow-renderer"
 import type { Block } from "@/lib/db"
-import { LayoutGrid, Play, Plus } from "lucide-react"
+import { Play } from "lucide-react"
 
 /**
  * Canvas view of a note's blocks. Same blocks as the editor: position lives in
@@ -44,6 +46,10 @@ const ACCENT: Record<string, string> = {
 
 const isUntyped = (b: Block) => !!(b.data && (b.data as any).untyped)
 const NODE_W = 220
+const EDGE_WIDTH = 2
+
+/** A connection point on each side. All are "source" handles; loose mode lets any of them receive a link. */
+const SIDES = [["top", Position.Top], ["right", Position.Right], ["bottom", Position.Bottom], ["left", Position.Left]] as const
 
 /** Image blocks keep the picture (a data URL or a link) in `content`; other blocks may carry one in `image`. */
 const imageSrc = (b: Block): string | null => (b.type === "image" ? b.content || null : b.image || null)
@@ -64,7 +70,6 @@ interface CanvasProps {
 
 interface BlockNodeData {
   block: Block
-  makesCard: boolean
   editing: boolean
   onStartEdit: (id: string) => void
   onCommit: (id: string, content: string) => void
@@ -74,7 +79,7 @@ interface BlockNodeData {
 }
 
 function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
-  const { block, makesCard, editing } = data
+  const { block, editing } = data
   const untyped = isUntyped(block)
   const accent = untyped ? "#9ca3af" : ACCENT[block.type] ?? "#9ca3af"
   const [draft, setDraft] = useState(block.content ?? "")
@@ -116,10 +121,11 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
       }}
       onDoubleClick={e => { e.stopPropagation(); if (block.type !== "image") data.onStartEdit(block.id) }}
     >
-      <Handle type="target" position={Position.Top} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
-      <div className="flex items-center justify-between px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
+      {SIDES.map(([id, position]) => (
+        <Handle key={id} id={id} type="source" position={position} className={selected ? "" : "opacity-0 group-hover:opacity-100"} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
+      ))}
+      <div className="flex items-center justify-center px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
         <span className="font-medium" style={{ color: untyped ? undefined : accent }}>{untyped ? "Idea" : block.type.toUpperCase()}</span>
-        {makesCard && <span className="rounded border px-1.5 text-gray-500">Anki card</span>}
       </div>
       <div className={`px-3 pb-2 pt-1 ${size.h ? "min-h-0 flex-1 overflow-auto" : ""}`}>
         {editing ? (
@@ -181,12 +187,34 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
         onPointerDown={startResize}
         title="Drag to resize"
       />
-      <Handle type="source" position={Position.Bottom} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
     </div>
   )
 }
 
 const nodeTypes = { block: BlockNode }
+
+const OUTWARD: Record<Position, [number, number]> = {
+  [Position.Top]: [0, -1], [Position.Right]: [1, 0], [Position.Bottom]: [0, 1], [Position.Left]: [-1, 0],
+}
+
+/** A curve with a short straight run at each end, so the arrow head sits square on the card. */
+function LinkEdge({ sourceX, sourceY, sourcePosition = Position.Bottom, targetX, targetY, targetPosition = Position.Top, style, markerEnd }: EdgeProps) {
+  const STUB = 16
+  const [sx, sy] = OUTWARD[sourcePosition], [tx, ty] = OUTWARD[targetPosition]
+  // The given ends are the outer edge of the (usually hidden) dots; start and finish on the card itself.
+  const DOT = 3.5
+  const x1 = sourceX - sx * DOT, y1 = sourceY - sy * DOT, x2 = targetX - tx * DOT, y2 = targetY - ty * DOT
+  const ax = x1 + sx * STUB, ay = y1 + sy * STUB
+  const bx = x2 + tx * STUB, by = y2 + ty * STUB
+  // Reach half way towards the other end, never past it, so the curve has no bumps. A link that has
+  // to double back gets a wider loop instead.
+  const reach = (ahead: number) => (ahead > 0 ? ahead / 2 : Math.max(32, Math.hypot(bx - ax, by - ay) / 3))
+  const out = reach((bx - ax) * sx + (by - ay) * sy), back = reach((ax - bx) * tx + (ay - by) * ty)
+  const d = `M${x1},${y1} L${ax},${ay} C${ax + sx * out},${ay + sy * out} ${bx + tx * back},${by + ty * back} ${bx},${by} L${x2},${y2}`
+  return <path className="react-flow__edge-path" d={d} style={style} markerEnd={markerEnd} />
+}
+
+const edgeTypes = { link: LinkEdge }
 
 /** Rough rendered height of a node, so stacked nodes don't overlap. */
 const blockW = (b: Block): number => (b.data as any)?.w ?? NODE_W
@@ -257,7 +285,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   const wrapper = useRef<HTMLDivElement>(null)
   const [rf, setRf] = useState<ReactFlowInstance | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [edgeEdit, setEdgeEdit] = useState<{ source: string; target: string; x: number; y: number; text: string } | null>(null)
+  const [edgeMenu, setEdgeMenu] = useState<{ source: string; target: string; x: number; y: number } | null>(null)
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeData>([])
 
   const visible = useMemo(() => blocks.filter(b => b.type !== "where-ref"), [blocks])
@@ -285,9 +313,6 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   // Rebuild nodes from the blocks whenever they change, keeping selection.
   useEffect(() => {
     const laid = autoLayout(visible)
-    const linkedTo = (b: Block, t: Block["type"][]) =>
-      visible.some(o => o.id !== b.id && t.includes(o.type) && !isUntyped(o) &&
-        ((b.linkedBlockIds ?? []).includes(o.id) || (o.linkedBlockIds ?? []).includes(b.id)))
     setNodes(prev => visible.map(b => {
       const d = b.data as any
       const pos = typeof d?.x === "number" && typeof d?.y === "number" ? { x: d.x, y: d.y } : laid.get(b.id)!
@@ -296,7 +321,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         type: "block",
         position: pos,
         selected: prev.find(n => n.id === b.id)?.selected ?? false,
-        data: { block: b, makesCard: b.type === "who" && !isUntyped(b) && linkedTo(b, ["what", "how"]), editing: editingId === b.id, ...handlers },
+        data: { block: b, editing: editingId === b.id, ...handlers },
       } as Node<BlockNodeData>
     }))
   }, [visible, editingId, handlers, setNodes])
@@ -304,13 +329,11 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   const edges = useMemo<Edge[]>(() => {
     const ids = new Set(visible.map(b => b.id))
     return visible.flatMap(b => (b.linkedBlockIds ?? []).filter(t => ids.has(t)).map(t => ({
-      id: `${b.id}->${t}`, source: b.id, target: t, style: { stroke: "#6b7280", strokeWidth: 1.5 },
+      id: `${b.id}->${t}`, source: b.id, target: t, type: "link",
+      sourceHandle: (b.data as any)?.linkSides?.[t]?.from ?? "bottom",
+      targetHandle: (b.data as any)?.linkSides?.[t]?.to ?? "top",
+      style: { stroke: "#6b7280", strokeWidth: EDGE_WIDTH },
       markerEnd: { type: MarkerType.ArrowClosed, color: "#6b7280" },
-      label: (b.data as any)?.linkLabels?.[t] || undefined,
-      labelStyle: { fontSize: 12, fill: "#374151" },
-      labelBgStyle: { fill: "#ffffff", fillOpacity: 0.95 },
-      labelBgPadding: [6, 3] as [number, number],
-      labelBgBorderRadius: 4,
     })))
   }, [visible])
 
@@ -330,57 +353,51 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
     newBlockAt(p.x - NODE_W / 2, p.y - 30)
   }
 
-  const addAtCenter = () => {
-    if (!rf || !wrapper.current) return
-    const r = wrapper.current.getBoundingClientRect()
-    const p = rf.project({ x: r.width / 2, y: r.height / 2 })
-    newBlockAt(p.x - NODE_W / 2 + Math.random() * 40, p.y - 30 + Math.random() * 40)
-  }
-
-  const tidy = () => {
-    const laid = autoLayout(visible)
-    commit(blocks.map(b => {
-      const p = laid.get(b.id)
-      return p ? { ...b, data: { ...(b.data ?? {}), x: p.x, y: p.y } } : b
-    }))
-    setTimeout(() => rf?.fitView({ padding: 0.15 }), 150)
-  }
+  /** The blocks with every card's on-screen position saved, so changing a link never moves a card. */
+  const pinned = (): Block[] => blocks.map(b => {
+    const p = nodes.find(n => n.id === b.id)?.position
+    return p ? { ...b, data: { ...(b.data ?? {}), x: p.x, y: p.y } } : b
+  })
 
   const onConnect = (c: Connection) => {
     if (!c.source || !c.target || c.source === c.target) return
-    patchBlock(c.source, b => ({ ...b, linkedBlockIds: Array.from(new Set([...(b.linkedBlockIds ?? []), c.target!])) }))
+    commit(pinned().map(b => (b.id !== c.source ? b : {
+      ...b,
+      linkedBlockIds: Array.from(new Set([...(b.linkedBlockIds ?? []), c.target!])),
+      data: { ...(b.data ?? {}), linkSides: { ...((b.data as any)?.linkSides ?? {}), [c.target!]: { from: c.sourceHandle, to: c.targetHandle } } },
+      lastModified: new Date(),
+    })))
   }
 
   const onEdgesDelete = (deleted: Edge[]) => {
-    commit(blocks.map(b => {
+    setEdgeMenu(null)
+    commit(pinned().map(b => {
       const gone = deleted.filter(e => e.source === b.id).map(e => e.target)
       if (!gone.length) return b
-      const labels = { ...((b.data as any)?.linkLabels ?? {}) }
-      gone.forEach(id => delete labels[id])
-      return { ...b, linkedBlockIds: (b.linkedBlockIds ?? []).filter(id => !gone.includes(id)), data: { ...(b.data ?? {}), linkLabels: labels } }
+      return { ...b, linkedBlockIds: (b.linkedBlockIds ?? []).filter(id => !gone.includes(id)) }
+    }))
+  }
+
+  const onEdgeClick = (e: React.MouseEvent, edge: Edge) => {
+    const r = wrapper.current?.getBoundingClientRect()
+    setEdgeMenu({ source: edge.source, target: edge.target, x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) })
+  }
+
+  /** Removes the link between two blocks, whichever of them holds it. */
+  const unlink = (a: string, z: string) => {
+    setEdgeMenu(null)
+    commit(pinned().map(b => {
+      const other = b.id === a ? z : b.id === z ? a : null
+      if (!other || !b.linkedBlockIds?.includes(other)) return b
+      const sides = { ...((b.data as any)?.linkSides ?? {}) }
+      delete sides[other]
+      return { ...b, linkedBlockIds: b.linkedBlockIds.filter(id => id !== other), data: { ...(b.data ?? {}), linkSides: sides }, lastModified: new Date() }
     }))
   }
 
   const onEdgeDoubleClick = (e: React.MouseEvent, edge: Edge) => {
     e.stopPropagation()
-    const r = wrapper.current?.getBoundingClientRect()
-    const src = blocks.find(b => b.id === edge.source)
-    setEdgeEdit({
-      source: edge.source, target: edge.target,
-      x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0),
-      text: (src?.data as any)?.linkLabels?.[edge.target] ?? "",
-    })
-  }
-
-  const saveEdgeLabel = () => {
-    if (!edgeEdit) return
-    const { source, target, text } = edgeEdit
-    setEdgeEdit(null)
-    patchBlock(source, b => {
-      const labels = { ...((b.data as any)?.linkLabels ?? {}) }
-      if (text.trim()) labels[target] = text.trim(); else delete labels[target]
-      return { ...b, data: { ...(b.data ?? {}), linkLabels: labels } }
-    })
+    unlink(edge.source, edge.target)
   }
 
   const onNodesDelete = (deleted: Node[]) => {
@@ -400,16 +417,24 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onConnect={onConnect}
         onEdgesDelete={onEdgesDelete}
+        onEdgeClick={onEdgeClick}
         onEdgeDoubleClick={onEdgeDoubleClick}
+        onPaneClick={() => setEdgeMenu(null)}
+        onMoveStart={() => setEdgeMenu(null)}
+        onNodeDragStart={() => setEdgeMenu(null)}
+        connectionMode={ConnectionMode.Loose}
         onNodesDelete={onNodesDelete}
         onNodeDragStop={onNodeDragStop}
         onInit={setRf}
         zoomOnDoubleClick={false}
-        connectionLineStyle={{ stroke: "#6b7280", strokeWidth: 1.5 }}
+        connectionLineStyle={{ stroke: "#6b7280", strokeWidth: EDGE_WIDTH }}
         fitView
+        // Open zoomed in enough to read; a wide note is panned rather than shrunk to fit.
+        fitViewOptions={{ padding: 0.15, minZoom: 1, maxZoom: 1.25 }}
         minZoom={0.2}
         deleteKeyCode={["Backspace", "Delete"]}
       >
@@ -417,33 +442,15 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         <Controls showInteractive={false} />
         <MiniMap nodeColor={n => ACCENT[(n.data as BlockNodeData)?.block?.type] ?? "#9ca3af"} />
       </ReactFlow>
-      <button
-        className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-gray-50 dark:bg-gray-900"
-        onClick={addAtCenter}
-      >
-        <Plus className="h-4 w-4" /> Add block
-      </button>
-      <button
-        className="absolute left-32 top-4 z-10 flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-gray-50 dark:bg-gray-900"
-        onClick={tidy}
-        title="Re-arrange all blocks into tidy horizontal rows"
-      >
-        <LayoutGrid className="h-4 w-4" /> Tidy up
-      </button>
-      {edgeEdit && (
-        <input
-          autoFocus
-          className="absolute z-20 w-40 rounded-md border bg-white px-2 py-1 text-sm shadow-md outline-none focus:border-gray-500 dark:bg-gray-900"
-          style={{ left: edgeEdit.x - 80, top: edgeEdit.y - 16 }}
-          placeholder="Label this link"
-          value={edgeEdit.text}
-          onChange={e => setEdgeEdit({ ...edgeEdit, text: e.target.value })}
-          onBlur={saveEdgeLabel}
-          onKeyDown={e => {
-            if (e.key === "Enter") saveEdgeLabel()
-            if (e.key === "Escape") setEdgeEdit(null)
-          }}
-        />
+      {edgeMenu && (
+        <div
+          className="absolute z-20 flex -translate-x-1/2 overflow-hidden rounded-md border bg-white text-xs shadow-md dark:bg-gray-900"
+          style={{ left: edgeMenu.x, top: edgeMenu.y + 10 }}
+        >
+          <button className="px-2.5 py-1 hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => unlink(edgeMenu.source, edgeMenu.target)}>
+            Unlink
+          </button>
+        </div>
       )}
       {visible.length === 0 && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-gray-400">
