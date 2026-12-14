@@ -20,7 +20,7 @@ import ReactFlow, {
   type ReactFlowInstance,
 } from "react-flow-renderer"
 import type { Block } from "@/lib/db"
-import { LayoutGrid, Play, Plus } from "lucide-react"
+import { Play } from "lucide-react"
 
 /**
  * Canvas view of a note's blocks. Same blocks as the editor: position lives in
@@ -122,7 +122,7 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
       onDoubleClick={e => { e.stopPropagation(); if (block.type !== "image") data.onStartEdit(block.id) }}
     >
       {SIDES.map(([id, position]) => (
-        <Handle key={id} id={id} type="source" position={position} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
+        <Handle key={id} id={id} type="source" position={position} className={selected ? "" : "opacity-0 group-hover:opacity-100"} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
       ))}
       <div className="flex items-center justify-center px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
         <span className="font-medium" style={{ color: untyped ? undefined : accent }}>{untyped ? "Idea" : block.type.toUpperCase()}</span>
@@ -201,13 +201,16 @@ const OUTWARD: Record<Position, [number, number]> = {
 function LinkEdge({ sourceX, sourceY, sourcePosition = Position.Bottom, targetX, targetY, targetPosition = Position.Top, style, markerEnd }: EdgeProps) {
   const STUB = 16
   const [sx, sy] = OUTWARD[sourcePosition], [tx, ty] = OUTWARD[targetPosition]
-  const ax = sourceX + sx * STUB, ay = sourceY + sy * STUB
-  const bx = targetX + tx * STUB, by = targetY + ty * STUB
+  // The given ends are the outer edge of the (usually hidden) dots; start and finish on the card itself.
+  const DOT = 3.5
+  const x1 = sourceX - sx * DOT, y1 = sourceY - sy * DOT, x2 = targetX - tx * DOT, y2 = targetY - ty * DOT
+  const ax = x1 + sx * STUB, ay = y1 + sy * STUB
+  const bx = x2 + tx * STUB, by = y2 + ty * STUB
   // Reach half way towards the other end, never past it, so the curve has no bumps. A link that has
   // to double back gets a wider loop instead.
   const reach = (ahead: number) => (ahead > 0 ? ahead / 2 : Math.max(32, Math.hypot(bx - ax, by - ay) / 3))
   const out = reach((bx - ax) * sx + (by - ay) * sy), back = reach((ax - bx) * tx + (ay - by) * ty)
-  const d = `M${sourceX},${sourceY} L${ax},${ay} C${ax + sx * out},${ay + sy * out} ${bx + tx * back},${by + ty * back} ${bx},${by} L${targetX},${targetY}`
+  const d = `M${x1},${y1} L${ax},${ay} C${ax + sx * out},${ay + sy * out} ${bx + tx * back},${by + ty * back} ${bx},${by} L${x2},${y2}`
   return <path className="react-flow__edge-path" d={d} style={style} markerEnd={markerEnd} />
 }
 
@@ -350,22 +353,6 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
     newBlockAt(p.x - NODE_W / 2, p.y - 30)
   }
 
-  const addAtCenter = () => {
-    if (!rf || !wrapper.current) return
-    const r = wrapper.current.getBoundingClientRect()
-    const p = rf.project({ x: r.width / 2, y: r.height / 2 })
-    newBlockAt(p.x - NODE_W / 2 + Math.random() * 40, p.y - 30 + Math.random() * 40)
-  }
-
-  const tidy = () => {
-    const laid = autoLayout(visible)
-    commit(blocks.map(b => {
-      const p = laid.get(b.id)
-      return p ? { ...b, data: { ...(b.data ?? {}), x: p.x, y: p.y } } : b
-    }))
-    setTimeout(() => rf?.fitView({ padding: 0.15 }), 150)
-  }
-
   /** The blocks with every card's on-screen position saved, so changing a link never moves a card. */
   const pinned = (): Block[] => blocks.map(b => {
     const p = nodes.find(n => n.id === b.id)?.position
@@ -455,19 +442,6 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         <Controls showInteractive={false} />
         <MiniMap nodeColor={n => ACCENT[(n.data as BlockNodeData)?.block?.type] ?? "#9ca3af"} />
       </ReactFlow>
-      <button
-        className="absolute left-4 top-4 z-10 flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-gray-50 dark:bg-gray-900"
-        onClick={addAtCenter}
-      >
-        <Plus className="h-4 w-4" /> Add block
-      </button>
-      <button
-        className="absolute left-32 top-4 z-10 flex items-center gap-1.5 rounded-md border bg-white px-3 py-1.5 text-sm shadow-sm hover:bg-gray-50 dark:bg-gray-900"
-        onClick={tidy}
-        title="Re-arrange all blocks into tidy horizontal rows"
-      >
-        <LayoutGrid className="h-4 w-4" /> Tidy up
-      </button>
       {edgeMenu && (
         <div
           className="absolute z-20 flex -translate-x-1/2 overflow-hidden rounded-md border bg-white text-xs shadow-md dark:bg-gray-900"
