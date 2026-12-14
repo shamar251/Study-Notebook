@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import ReactFlow, {
   Background,
+  ConnectionMode,
   Controls,
   Handle,
   MarkerType,
@@ -44,6 +45,9 @@ const ACCENT: Record<string, string> = {
 
 const isUntyped = (b: Block) => !!(b.data && (b.data as any).untyped)
 const NODE_W = 220
+
+/** A connection point on each side. All are "source" handles; loose mode lets any of them receive a link. */
+const SIDES = [["top", Position.Top], ["right", Position.Right], ["bottom", Position.Bottom], ["left", Position.Left]] as const
 
 /** Image blocks keep the picture (a data URL or a link) in `content`; other blocks may carry one in `image`. */
 const imageSrc = (b: Block): string | null => (b.type === "image" ? b.content || null : b.image || null)
@@ -116,7 +120,9 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
       }}
       onDoubleClick={e => { e.stopPropagation(); if (block.type !== "image") data.onStartEdit(block.id) }}
     >
-      <Handle type="target" position={Position.Top} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
+      {SIDES.map(([id, position]) => (
+        <Handle key={id} id={id} type="source" position={position} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
+      ))}
       <div className="flex items-center justify-between px-3 pt-2 text-[11px] text-gray-500 dark:text-gray-400">
         <span className="font-medium" style={{ color: untyped ? undefined : accent }}>{untyped ? "Idea" : block.type.toUpperCase()}</span>
         {makesCard && <span className="rounded border px-1.5 text-gray-500">Anki card</span>}
@@ -181,7 +187,6 @@ function BlockNode({ data, selected }: NodeProps<BlockNodeData>) {
         onPointerDown={startResize}
         title="Drag to resize"
       />
-      <Handle type="source" position={Position.Bottom} style={{ background: "#9ca3af", width: 10, height: 10, border: "2px solid white" }} />
     </div>
   )
 }
@@ -258,6 +263,7 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   const [rf, setRf] = useState<ReactFlowInstance | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [edgeEdit, setEdgeEdit] = useState<{ source: string; target: string; x: number; y: number; text: string } | null>(null)
+  const [edgeMenu, setEdgeMenu] = useState<{ source: string; target: string; x: number; y: number } | null>(null)
   const [nodes, setNodes, onNodesChange] = useNodesState<BlockNodeData>([])
 
   const visible = useMemo(() => blocks.filter(b => b.type !== "where-ref"), [blocks])
@@ -304,7 +310,10 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
   const edges = useMemo<Edge[]>(() => {
     const ids = new Set(visible.map(b => b.id))
     return visible.flatMap(b => (b.linkedBlockIds ?? []).filter(t => ids.has(t)).map(t => ({
-      id: `${b.id}->${t}`, source: b.id, target: t, style: { stroke: "#6b7280", strokeWidth: 1.5 },
+      id: `${b.id}->${t}`, source: b.id, target: t,
+      sourceHandle: (b.data as any)?.linkSides?.[t]?.from ?? "bottom",
+      targetHandle: (b.data as any)?.linkSides?.[t]?.to ?? "top",
+      style: { stroke: "#6b7280", strokeWidth: 1.5 },
       markerEnd: { type: MarkerType.ArrowClosed, color: "#6b7280" },
       label: (b.data as any)?.linkLabels?.[t] || undefined,
       labelStyle: { fontSize: 12, fill: "#374151" },
@@ -346,13 +355,25 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
     setTimeout(() => rf?.fitView({ padding: 0.15 }), 150)
   }
 
+  /** The blocks with every card's on-screen position saved, so changing a link never moves a card. */
+  const pinned = (): Block[] => blocks.map(b => {
+    const p = nodes.find(n => n.id === b.id)?.position
+    return p ? { ...b, data: { ...(b.data ?? {}), x: p.x, y: p.y } } : b
+  })
+
   const onConnect = (c: Connection) => {
     if (!c.source || !c.target || c.source === c.target) return
-    patchBlock(c.source, b => ({ ...b, linkedBlockIds: Array.from(new Set([...(b.linkedBlockIds ?? []), c.target!])) }))
+    commit(pinned().map(b => (b.id !== c.source ? b : {
+      ...b,
+      linkedBlockIds: Array.from(new Set([...(b.linkedBlockIds ?? []), c.target!])),
+      data: { ...(b.data ?? {}), linkSides: { ...((b.data as any)?.linkSides ?? {}), [c.target!]: { from: c.sourceHandle, to: c.targetHandle } } },
+      lastModified: new Date(),
+    })))
   }
 
   const onEdgesDelete = (deleted: Edge[]) => {
-    commit(blocks.map(b => {
+    setEdgeMenu(null)
+    commit(pinned().map(b => {
       const gone = deleted.filter(e => e.source === b.id).map(e => e.target)
       if (!gone.length) return b
       const labels = { ...((b.data as any)?.linkLabels ?? {}) }
@@ -361,8 +382,28 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
     }))
   }
 
+  const onEdgeClick = (e: React.MouseEvent, edge: Edge) => {
+    const r = wrapper.current?.getBoundingClientRect()
+    setEdgeMenu({ source: edge.source, target: edge.target, x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) })
+  }
+
+  /** Removes the link between two blocks, whichever of them holds it. */
+  const unlink = (a: string, z: string) => {
+    setEdgeMenu(null)
+    commit(pinned().map(b => {
+      const other = b.id === a ? z : b.id === z ? a : null
+      if (!other || !b.linkedBlockIds?.includes(other)) return b
+      const labels = { ...((b.data as any)?.linkLabels ?? {}) }
+      const sides = { ...((b.data as any)?.linkSides ?? {}) }
+      delete labels[other]
+      delete sides[other]
+      return { ...b, linkedBlockIds: b.linkedBlockIds.filter(id => id !== other), data: { ...(b.data ?? {}), linkLabels: labels, linkSides: sides }, lastModified: new Date() }
+    }))
+  }
+
   const onEdgeDoubleClick = (e: React.MouseEvent, edge: Edge) => {
     e.stopPropagation()
+    setEdgeMenu(null)
     const r = wrapper.current?.getBoundingClientRect()
     const src = blocks.find(b => b.id === edge.source)
     setEdgeEdit({
@@ -403,7 +444,12 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         onNodesChange={onNodesChange}
         onConnect={onConnect}
         onEdgesDelete={onEdgesDelete}
+        onEdgeClick={onEdgeClick}
         onEdgeDoubleClick={onEdgeDoubleClick}
+        onPaneClick={() => setEdgeMenu(null)}
+        onMoveStart={() => setEdgeMenu(null)}
+        onNodeDragStart={() => setEdgeMenu(null)}
+        connectionMode={ConnectionMode.Loose}
         onNodesDelete={onNodesDelete}
         onNodeDragStop={onNodeDragStop}
         onInit={setRf}
@@ -432,6 +478,15 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
       >
         <LayoutGrid className="h-4 w-4" /> Tidy up
       </button>
+      {edgeMenu && (
+        <button
+          className="absolute z-20 -translate-x-1/2 rounded-md border bg-white px-2.5 py-1 text-xs shadow-md hover:bg-gray-50 dark:bg-gray-900"
+          style={{ left: edgeMenu.x, top: edgeMenu.y + 10 }}
+          onClick={() => unlink(edgeMenu.source, edgeMenu.target)}
+        >
+          Unlink
+        </button>
+      )}
       {edgeEdit && (
         <input
           autoFocus
