@@ -398,14 +398,13 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
 
   const onEdgeDoubleClick = (e: React.MouseEvent, edge: Edge) => {
     e.stopPropagation()
+    unlink(edge.source, edge.target)
+  }
+
+  const editLabel = ({ source, target, x, y }: { source: string; target: string; x: number; y: number }) => {
     setEdgeMenu(null)
-    const r = wrapper.current?.getBoundingClientRect()
-    const src = blocks.find(b => b.id === edge.source)
-    setEdgeEdit({
-      source: edge.source, target: edge.target,
-      x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0),
-      text: (src?.data as any)?.linkLabels?.[edge.target] ?? "",
-    })
+    const src = blocks.find(b => b.id === source)
+    setEdgeEdit({ source, target, x, y, text: (src?.data as any)?.linkLabels?.[target] ?? "" })
   }
 
   const saveEdgeLabel = () => {
@@ -474,13 +473,17 @@ function CanvasInner({ blocks, onChange }: CanvasProps) {
         <LayoutGrid className="h-4 w-4" /> Tidy up
       </button>
       {edgeMenu && (
-        <button
-          className="absolute z-20 -translate-x-1/2 rounded-md border bg-white px-2.5 py-1 text-xs shadow-md hover:bg-gray-50 dark:bg-gray-900"
+        <div
+          className="absolute z-20 flex -translate-x-1/2 overflow-hidden rounded-md border bg-white text-xs shadow-md dark:bg-gray-900"
           style={{ left: edgeMenu.x, top: edgeMenu.y + 10 }}
-          onClick={() => unlink(edgeMenu.source, edgeMenu.target)}
         >
-          Unlink
-        </button>
+          <button className="px-2.5 py-1 hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => editLabel(edgeMenu)}>
+            Label
+          </button>
+          <button className="border-l px-2.5 py-1 hover:bg-gray-50 dark:hover:bg-gray-800" onClick={() => unlink(edgeMenu.source, edgeMenu.target)}>
+            Unlink
+          </button>
+        </div>
       )}
       {edgeEdit && (
         <input
