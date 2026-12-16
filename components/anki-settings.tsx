@@ -40,7 +40,7 @@ export default function AnkiSettings() {
       const client = new AnkiConnect()
       const r = await syncNotes(notes, folders, current, client)
       const emptied = await removeEmptyDecks(client, sanitizeDeckPart(current.rootDeck))
-      const left = await findStrandedNotes(client, new Set(notes.map(n => n.id)))
+      const left = await findStrandedNotes(client, new Set(notes.map(n => n.id)), current.rootDeck)
       if (left.length > 0) {
         const decks = new Map<string, number>()
         left.forEach(e => decks.set(e.deck, (decks.get(e.deck) ?? 0) + e.cardIds.length))
