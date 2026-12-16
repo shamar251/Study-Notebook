@@ -1,5 +1,5 @@
 import { AnkiConnect, AnkiError, checkAnki, type AnkiResponse, type AnkiTransport } from '@/lib/anki/ankiconnect';
-import { MODEL_NAME, ORPHAN_TAG, planSync, syncCards, type DesiredCard, type ExistingNote } from '@/lib/anki/sync';
+import { MODEL_NAME, ORPHAN_TAG, findStrandedNotes, planSync, syncCards, type DesiredCard, type ExistingNote } from '@/lib/anki/sync';
 import { blocksToCards } from '@/lib/anki/cards';
 
 /** In-memory stand-in for AnkiConnect, with just enough behaviour to test sync. */
@@ -43,7 +43,12 @@ class FakeAnki {
           this.notes.set(id, { id, deck: n.deckName, model: n.modelName, fields: { ...n.fields }, tags: [...n.tags], cards: [id + 5000] });
           return id;
         });
-      case 'findNotes': return [...this.notes.values()].filter(n => p.query === `note:"${n.model}"`).map(n => n.id);
+      case 'findNotes': {
+        // `note:"Model" "deck:Root"`: the deck term also matches subdecks, as in Anki.
+        const [, model, root] = /^note:"(.*)" "deck:(.*)"$/.exec(p.query)!;
+        const deck = root.replace(/\\(.)/g, '$1');
+        return [...this.notes.values()].filter(n => n.model === model && (n.deck === deck || n.deck.startsWith(`${deck}::`))).map(n => n.id);
+      }
       case 'notesInfo':
         return p.notes.map((id: number) => {
           const n = this.notes.get(id)!;
@@ -216,5 +221,19 @@ describe('planSync', () => {
   it('adds missing tags without removing others', () => {
     const plan = planSync([card('a')], [existing('a', { tags: ['mine'] })], ['n']);
     expect(plan.addTags[0].tags).toEqual(['sophia']);
+  });
+});
+
+describe('root deck boundary', () => {
+  it('never changes or deletes Sophia cards outside the root deck', async () => {
+    const anki = new FakeAnki();
+    const client = new AnkiConnect(anki.transport);
+    await syncCards(client, desiredFor(noteWith('one', ['two']), 'Mac_Sophia::Books::Ocean'), ['note1'], { root: 'Mac_Sophia' });
+    const before = JSON.stringify([...anki.notes.values()]);
+
+    const res = await syncCards(client, [], ['note1'], { orphans: 'delete', root: 'Sophia' });
+    expect(res).toMatchObject({ deleted: 0, orphaned: 0, moved: 0 });
+    await expect(findStrandedNotes(client, new Set(['other']), 'Sophia')).resolves.toEqual([]);
+    expect(JSON.stringify([...anki.notes.values()])).toBe(before);
   });
 });

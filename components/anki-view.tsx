@@ -75,7 +75,7 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
       setStatus(s)
       if (s.connected) {
         try {
-          setExisting(await loadExisting(client))
+          setExisting(await loadExisting(client, settings.rootDeck))
         } catch {
           setExisting(null)
         }
@@ -85,7 +85,7 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
     } finally {
       setChecking(false)
     }
-  }, [])
+  }, [settings.rootDeck])
 
   // Check on open and whenever the window regains focus (e.g. after starting Anki).
   useEffect(() => {
@@ -110,7 +110,7 @@ export default function AnkiView({ notes, folders, title, onUpdateNote }: AnkiVi
   const sync = async () => {
     setSyncing(true)
     try {
-      const result = await syncCards(new AnkiConnect(), desired, scope, { orphans: settings.orphans })
+      const result = await syncCards(new AnkiConnect(), desired, scope, { orphans: settings.orphans, root: settings.rootDeck })
       if (result.errors.length > 0) {
         toast({
           title: `Synced with ${result.errors.length} problem${result.errors.length === 1 ? "" : "s"}`,

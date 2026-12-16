@@ -1,4 +1,5 @@
 import type { AnkiCard } from './cards';
+import { sanitizeDeckPart } from './deck';
 import { AnkiConnect, AnkiError, type NewAnkiNote } from './ankiconnect';
 
 /** Anki note type Sophia creates and manages. */
@@ -33,6 +34,8 @@ export interface SyncOptions {
    * 'delete' removes it.
    */
   orphans?: 'tag' | 'delete';
+  /** Sophia's root deck. Cards anywhere else are never read, changed or deleted. */
+  root?: string;
 }
 
 export interface SyncPlan {
@@ -150,9 +153,15 @@ function chunks<T>(items: T[], size = CHUNK): T[][] {
   return out;
 }
 
-/** Every Sophia note already in Anki, with its stored id, hash and deck. */
-export async function loadExisting(client: AnkiConnect): Promise<ExistingNote[]> {
-  const ids = await client.findNotes(`note:"${MODEL_NAME}"`);
+/** A deck name inside a quoted Anki search, where these characters are still special. */
+const searchDeck = (deck: string) => `"deck:${deck.replace(/[\\"*_]/g, '\\$&')}"`;
+
+/**
+ * Every Sophia note in the root deck or its subdecks, with its stored id, hash and deck.
+ * Sophia notes elsewhere in the collection (another root, or moved out by hand) are left alone.
+ */
+export async function loadExisting(client: AnkiConnect, root = 'Sophia'): Promise<ExistingNote[]> {
+  const ids = await client.findNotes(`note:"${MODEL_NAME}" ${searchDeck(sanitizeDeckPart(root))}`);
   if (ids.length === 0) return [];
 
   const infos = (await Promise.all(chunks(ids).map(c => client.notesInfo(c)))).flat();
@@ -287,7 +296,7 @@ export async function syncCards(
   options: SyncOptions = {}
 ): Promise<SyncResult> {
   await ensureModel(client);
-  const existing = await loadExisting(client);
+  const existing = await loadExisting(client, options.root);
   const plan = planSync(desired, existing, scopeNoteIds, options);
   if (planIsEmpty(plan)) {
     return { ...emptyResult(), unchanged: plan.unchanged };
@@ -306,10 +315,8 @@ export async function removeEmptyDecks(client: AnkiConnect, root: string): Promi
   const removed = new Set<string>();
   for (const deck of decks) {
     if (removed.has(deck)) continue;
-    // In Anki's search, these characters are special even inside quotes.
-    const escaped = deck.replace(/[\\"*_]/g, '\\$&');
     // A deck search also matches cards in its subdecks.
-    if ((await client.findCards(`deck:"${escaped}"`)).length > 0) continue;
+    if ((await client.findCards(searchDeck(deck))).length > 0) continue;
     await client.deleteDecks([deck]);
     decks.filter(d => d === deck || d.startsWith(`${deck}::`)).forEach(d => removed.add(d));
   }
@@ -321,7 +328,7 @@ export async function removeEmptyDecks(client: AnkiConnect, root: string): Promi
  * touches these, so they are only removed when the user asks. With no live notes at all this returns
  * nothing: an empty library is more likely a fresh install than a wish to delete every card.
  */
-export async function findStrandedNotes(client: AnkiConnect, liveNoteIds: Set<string>): Promise<ExistingNote[]> {
+export async function findStrandedNotes(client: AnkiConnect, liveNoteIds: Set<string>, root = 'Sophia'): Promise<ExistingNote[]> {
   if (liveNoteIds.size === 0) return [];
-  return (await loadExisting(client)).filter(e => e.noteId && !liveNoteIds.has(e.noteId));
+  return (await loadExisting(client, root)).filter(e => e.noteId && !liveNoteIds.has(e.noteId));
 }

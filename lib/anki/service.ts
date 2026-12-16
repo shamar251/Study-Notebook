@@ -39,5 +39,5 @@ export async function syncNotes(
   client: AnkiConnect = new AnkiConnect()
 ): Promise<SyncResult> {
   const { desired, scope } = flattenDesired(buildNoteCards(notes, folders, settings));
-  return syncCards(client, desired, scope, { orphans: settings.orphans });
+  return syncCards(client, desired, scope, { orphans: settings.orphans, root: settings.rootDeck });
 }
